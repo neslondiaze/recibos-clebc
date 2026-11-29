@@ -1,0 +1,153 @@
+{
+  "$schema": "https://www.figma.com/plugin-docs/api/manifest-schema.json",
+  "name": "CLEBC Design Tokens",
+  "description": "Design tokens for CLEBC Receipts System - Import into Figma via Tokens Studio plugin",
+  "version": "1.0.0",
+  "tokenSets": {
+    "clebc-light": {
+      "color": {
+        "primary": { "value": "#FC8C12", "type": "color", "description": "Primary brand color" },
+        "primary-hover": { "value": "#F98F1D", "type": "color" },
+        "primary-light": { "value": "#FC9F3B", "type": "color" },
+        "primary-lighter": { "value": "#FDAF5B", "type": "color" },
+        "secondary": { "value": "#EFDCC3", "type": "color", "description": "Secondary brand color" },
+        "secondary-light": { "value": "#DED0C0", "type": "color" },
+        "background": { "value": "#E6E0DB", "type": "color", "description": "Page background" },
+        "card": { "value": "#FFFFFF", "type": "color", "description": "Card background" },
+        "text": { "value": "#333333", "type": "color", "description": "Primary text" },
+        "text-secondary": { "value": "#666666", "type": "color" },
+        "text-muted": { "value": "#999999", "type": "color" },
+        "text-inverse": { "value": "#FFFFFF", "type": "color" },
+        "border": { "value": "#DED0C0", "type": "color" },
+        "border-light": { "value": "#EFDCC3", "type": "color" },
+        "success": { "value": "#27AE60", "type": "color" },
+        "success-light": { "value": "#E8F5E9", "type": "color" },
+        "warning": { "value": "#F39C12", "type": "color" },
+        "warning-light": { "value": "#FFF3E0", "type": "color" },
+        "error": { "value": "#E74C3C", "type": "color" },
+        "error-light": { "value": "#FDEDEC", "type": "color" },
+        "info": { "value": "#3498DB", "type": "color" },
+        "info-light": { "value": "#EBF5FB", "type": "color" }
+      },
+      "spacing": {
+        "0": { "value": "0", "type": "dimension", "unit": "rem" },
+        "1": { "value": "0.25", "type": "dimension", "unit": "rem" },
+        "2": { "value": "0.5", "type": "dimension", "unit": "rem" },
+        "3": { "value": "0.75", "type": "dimension", "unit": "rem" },
+        "4": { "value": "1", "type": "dimension", "unit": "rem" },
+        "5": { "value": "1.25", "type": "dimension", "unit": "rem" },
+        "6": { "value": "1.5", "type": "dimension", "unit": "rem" },
+        "8": { "value": "2", "type": "dimension", "unit": "rem" },
+        "10": { "value": "2.5", "type": "dimension", "unit": "rem" },
+        "12": { "value": "3", "type": "dimension", "unit": "rem" },
+        "16": { "value": "4", "type": "dimension", "unit": "rem" },
+        "20": { "value": "5", "type": "dimension", "unit": "rem" },
+        "24": { "value": "6", "type": "dimension", "unit": "rem" }
+      },
+      "typography": {
+        "fontFamilies": {
+          "sans": { "value": "Inter, system-ui, sans-serif", "type": "fontFamily" },
+          "mono": { "value": "JetBrains Mono, Fira Code, monospace", "type": "fontFamily" }
+        },
+        "fontSizes": {
+          "xs": { "value": "0.75", "type": "fontSize", "unit": "rem" },
+          "sm": { "value": "0.875", "type": "fontSize", "unit": "rem" },
+          "base": { "value": "1", "type": "fontSize", "unit": "rem" },
+          "lg": { "value": "1.125", "type": "fontSize", "unit": "rem" },
+          "xl": { "value": "1.25", "type": "fontSize", "unit": "rem" },
+          "2xl": { "value": "1.5", "type": "fontSize", "unit": "rem" },
+          "3xl": { "value": "1.875", "type": "fontSize", "unit": "rem" },
+          "4xl": { "value": "2.25", "type": "fontSize", "unit": "rem" },
+          "5xl": { "value": "3", "type": "fontSize", "unit": "rem" }
+        },
+        "fontWeights": {
+          "normal": { "value": 400, "type": "fontWeight" },
+          "medium": { "value": 500, "type": "fontWeight" },
+          "semibold": { "value": 600, "type": "fontWeight" },
+          "bold": { "value": 700, "type": "fontWeight" }
+        },
+        "lineHeights": {
+          "tight": { "value": 1.25, "type": "lineHeight" },
+          "normal": { "value": 1.5, "type": "lineHeight" },
+          "relaxed": { "value": 1.75, "type": "lineHeight" }
+        },
+        "letterSpacings": {
+          "tight": { "value": "-0.025", "type": "letterSpacing", "unit": "em" },
+          "normal": { "value": "0", "type": "letterSpacing", "unit": "em" },
+          "wide": { "value": "0.025", "type": "letterSpacing", "unit": "em" },
+          "wider": { "value": "0.05", "type": "letterSpacing", "unit": "em" }
+        }
+      },
+      "borderRadius": {
+        "none": { "value": "0", "type": "borderRadius", "unit": "rem" },
+        "sm": { "value": "0.25", "type": "borderRadius", "unit": "rem" },
+        "md": { "value": "0.375", "type": "borderRadius", "unit": "rem" },
+        "lg": { "value": "0.5", "type": "borderRadius", "unit": "rem" },
+        "xl": { "value": "0.75", "type": "borderRadius", "unit": "rem" },
+        "2xl": { "value": "1", "type": "borderRadius", "unit": "rem" },
+        "full": { "value": "9999", "type": "borderRadius", "unit": "px" },
+        "card": { "value": "0.75", "type": "borderRadius", "unit": "rem" }
+      },
+      "shadow": {
+        "none": { "value": "none", "type": "shadow" },
+        "sm": { "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "type": "shadow" },
+        "md": { "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "type": "shadow" },
+        "lg": { "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "type": "shadow" },
+        "xl": { "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)", "type": "shadow" },
+        "card": { "value": "0 2px 8px rgba(0, 0, 0, 0.08)", "type": "shadow" },
+        "card-hover": { "value": "0 4px 16px rgba(0, 0, 0, 0.12)", "type": "shadow" },
+        "modal": { "value": "0 25px 50px -12px rgba(0, 0, 0, 0.25)", "type": "shadow" }
+      },
+      "breakpoints": {
+        "sm": { "value": "640", "type": "dimension", "unit": "px" },
+        "md": { "value": "768", "type": "dimension", "unit": "px" },
+        "lg": { "value": "1024", "type": "dimension", "unit": "px" },
+        "xl": { "value": "1280", "type": "dimension", "unit": "px" },
+        "2xl": { "value": "1536", "type": "dimension", "unit": "px" }
+      },
+      "zIndex": {
+        "hide": { "value": -1, "type": "number" },
+        "base": { "value": 0, "type": "number" },
+        "dropdown": { "value": 1000, "type": "number" },
+        "sticky": { "value": 1100, "type": "number" },
+        "fixed": { "value": 1200, "type": "number" },
+        "modal-backdrop": { "value": 1300, "type": "number" },
+        "modal": { "value": 1400, "type": "number" },
+        "popover": { "value": 1500, "type": "number" },
+        "tooltip": { "value": 1600, "type": "number" },
+        "toast": { "value": 1700, "type": "number" }
+      }
+    },
+    "clebc-dark": {
+      "color": {
+        "primary": { "value": "#FC8C12", "type": "color" },
+        "primary-hover": { "value": "#F98F1D", "type": "color" },
+        "primary-light": { "value": "#FC9F3B", "type": "color" },
+        "primary-lighter": { "value": "#FDAF5B", "type": "color" },
+        "secondary": { "value": "#EFDCC3", "type": "color" },
+        "secondary-light": { "value": "#DED0C0", "type": "color" },
+        "background": { "value": "#1a1a1a", "type": "color" },
+        "card": { "value": "#2d2d2d", "type": "color" },
+        "text": { "value": "#F5F5F5", "type": "color" },
+        "text-secondary": { "value": "#B0B0B0", "type": "color" },
+        "text-muted": { "value": "#808080", "type": "color" },
+        "text-inverse": { "value": "#1a1a1a", "type": "color" },
+        "border": { "value": "#444444", "type": "color" },
+        "border-light": { "value": "#555555", "type": "color" },
+        "success": { "value": "#4ADE80", "type": "color" },
+        "success-light": { "value": "#14532D", "type": "color" },
+        "warning": { "value": "#FBBF24", "type": "color" },
+        "warning-light": { "value": "#78350F", "type": "color" },
+        "error": { "value": "#F87171", "type": "color" },
+        "error-light": { "value": "#7F1D1D", "type": "color" },
+        "info": { "value": "#60A5FA", "type": "color" },
+        "info-light": { "value": "#1E3A5F", "type": "color" }
+      }
+    }
+  },
+  "$themes": [
+    "clebc-light",
+    "clebc-dark"
+  ],
+  "$defaultTheme": "clebc-light"
+}

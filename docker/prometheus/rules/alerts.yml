@@ -1,0 +1,147 @@
+groups:
+  - name: recibos-clebc-alerts
+    interval: 30s
+    rules:
+      # High Error Rate Alert
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) by (job)
+          /
+          sum(rate(http_requests_total[5m])) by (job)
+          > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate detected on {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }} for {{ $labels.job }} (threshold: 5%)"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-HighErrorRate"
+
+      # High Latency Alert (p95 > 2s)
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (job, le)
+          ) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High latency detected on {{ $labels.job }}"
+          description: "P95 latency is {{ $value | humanizeDuration }} for {{ $labels.job }} (threshold: 2s)"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-HighLatency"
+
+      # Rate Limit Exceeded Alert
+      - alert: RateLimitExceeded
+        expr: |
+          sum(rate(rate_limit_exceeded_total[5m])) by (job, endpoint) > 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Rate limit exceeded frequently on {{ $labels.endpoint }}"
+          description: "Rate limit exceeded {{ $value | humanize }}/s on {{ $labels.endpoint }} for {{ $labels.job }}"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-RateLimitExceeded"
+
+      # Database Connection Issues
+      - alert: DatabaseConnectionIssues
+        expr: |
+          rate(http_requests_total{job="backend", endpoint="/health", status!="200"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend health check failing"
+          description: "Backend /health endpoint returning non-200 status"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-DatabaseConnectionIssues"
+
+      # Disk Space Alert (node-exporter)
+      - alert: DiskSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space low on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} disk space remaining on {{ $labels.instance }}"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-DiskSpaceLow"
+
+      - alert: DiskSpaceCritical
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk space critically low on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} disk space remaining on {{ $labels.instance }}"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-DiskSpaceCritical"
+
+      # Memory Usage Alert
+      - alert: HighMemoryUsage
+        expr: |
+          (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage is {{ $value | humanizePercentage }} on {{ $labels.instance }}"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-HighMemoryUsage"
+
+      # CPU Usage Alert
+      - alert: HighCPUUsage
+        expr: |
+          100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is {{ $value | humanizePercentage }} on {{ $labels.instance }}"
+          runbook_url: "https://github.com/tu-org/recibos-clebc/wiki/Runbook-HighCPUUsage"
+
+      # Container Restart Alert
+      - alert: ContainerFrequentRestarts
+        expr: |
+          increase(container_start_time_seconds[1h]) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} restarting frequently"
+          description: "Container {{ $labels.name }} has restarted {{ $value }} times in the last hour"
+
+      # Redis Down
+      - alert: RedisDown
+        expr: |
+          up{job="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+          description: "Redis has been down for more than 1 minute"
+
+      # Prometheus Target Down
+      - alert: TargetDown
+        expr: |
+          up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Target {{ $labels.job }} is down"
+          description: "{{ $labels.job }} target has been down for more than 2 minutes"
+
+      # Backup Failed Alert (custom metric from backup script)
+      - alert: BackupFailed
+        expr: |
+          time() - node_textfile_mtime_seconds{file="/backups/last_backup_timestamp"} > 86400
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backup may have failed"
+          description: "Last successful backup timestamp is older than 24 hours"

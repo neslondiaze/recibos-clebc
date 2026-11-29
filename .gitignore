@@ -1,0 +1,108 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+/data/
+!/data/.gitkeep
+
+# Logs
+*.log
+logs/
+/var/log/
+
+# Uploads & Storage
+/storage/
+!/storage/.gitkeep
+/uploads/
+!/uploads/.gitkeep
+
+# Docker
+.docker/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+frontend/*.local
+
+# Backup
+*.backup
+*.bak
+
+# Temporary
+*.tmp
+*.temp
+.tmp/
+temp/
+
+# Testing
+coverage/
+.nyc_output/
+
+# Misc
+*.pem
+*.key
+*.crt
+# === Exclusiones Cristian (Project Director) — 27/11/2026 ===
+# Secretos reales: NUNCA al repositorio
+.env.production
+# Datos runtime (uploads de usuarios y almacenamiento de logos)
+backend/app/uploads/
+backend/storage/
+# Configuración local de tooling de agentes
+.opencode/
+# Scripts QA one-off de sesiones de prueba
+qa-*.mjs

@@ -1,0 +1,113 @@
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: '${SMTP_HOST:-smtp.example.com:587}'
+  smtp_from: '${SMTP_FROM:-alerts@recibos-clebc.gob.ve}'
+  smtp_auth_username: '${SMTP_USER:-alerts@recibos-clebc.gob.ve}'
+  smtp_auth_password: '${SMTP_PASSWORD:-}'
+  smtp_require_tls: true
+
+route:
+  group_by: ['alertname', 'job']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: 'default'
+  routes:
+    # Critical alerts - notify immediately
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      group_wait: 0s
+      repeat_interval: 1h
+      continue: true
+
+    # Warning alerts - batch notifications
+    - match:
+        severity: warning
+      receiver: 'warning-alerts'
+      group_wait: 5m
+      repeat_interval: 4h
+
+    # Disk space - special handling
+    - match:
+        alertname: DiskSpaceCritical
+      receiver: 'critical-alerts'
+      group_wait: 0s
+      repeat_interval: 30m
+
+    # Backup alerts - notify ops team
+    - match:
+        alertname: BackupFailed
+      receiver: 'backup-alerts'
+      group_wait: 0s
+      repeat_interval: 2h
+
+receivers:
+  - name: 'default'
+    email_configs:
+      - to: '${ALERT_EMAIL:-ops@recibos-clebc.gob.ve}'
+        send_resolved: true
+        headers:
+          subject: "[{{ .Status }}] {{ .GroupLabels.alertname }} ({{ .Labels.job }})"
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL:-}'
+        channel: '#alerts'
+        send_resolved: true
+        title: "{{ .Status }} - {{ .GroupLabels.alertname }}"
+        text: "{{ range .Alerts }}{{ .Annotations.description }}{{ end }}"
+
+  - name: 'critical-alerts'
+    email_configs:
+      - to: '${CRITICAL_ALERT_EMAIL:-oncall@recibos-clebc.gob.ve}'
+        send_resolved: true
+        headers:
+          subject: "[CRITICAL] {{ .GroupLabels.alertname }} on {{ .Labels.job }}"
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL:-}'
+        channel: '#critical-alerts'
+        send_resolved: true
+        title: "🚨 CRITICAL: {{ .GroupLabels.alertname }}"
+        text: "{{ range .Alerts }}{{ .Annotations.description }}{{ end }}"
+        color: "{{ if eq .Status \"firing\" }}danger{{ else }}good{{ end }}"
+
+  - name: 'warning-alerts'
+    email_configs:
+      - to: '${WARNING_ALERT_EMAIL:-team@recibos-clebc.gob.ve}'
+        send_resolved: true
+        headers:
+          subject: "[WARNING] {{ .GroupLabels.alertname }} on {{ .Labels.job }}"
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL:-}'
+        channel: '#warnings'
+        send_resolved: true
+        title: "⚠️ WARNING: {{ .GroupLabels.alertname }}"
+        text: "{{ range .Alerts }}{{ .Annotations.description }}{{ end }}"
+        color: "warning"
+
+  - name: 'backup-alerts'
+    email_configs:
+      - to: '${BACKUP_ALERT_EMAIL:-backup@recibos-clebc.gob.ve}'
+        send_resolved: true
+        headers:
+          subject: "[BACKUP ALERT] {{ .GroupLabels.alertname }}"
+    slack_configs:
+      - api_url: '${SLACK_WEBHOOK_URL:-}'
+        channel: '#backups'
+        send_resolved: true
+        title: "💾 BACKUP: {{ .GroupLabels.alertname }}"
+        text: "{{ range .Alerts }}{{ .Annotations.description }}{{ end }}"
+
+inhibit_rules:
+  # Inhibit warning if critical is firing for same alert
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'job']
+
+  # Inhibit target down if specific service is already alerting
+  - source_match:
+      alertname: 'TargetDown'
+    target_match:
+      alertname: 'RedisDown'
+    equal: ['instance']

@@ -1,0 +1,368 @@
+version: '3.8'
+
+# ============================================
+# Docker Compose Production - Hardened Configuration
+# ============================================
+# Uso: docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
+# Requiere: .env.production con variables de producción
+
+services:
+  # ============================================
+  # Redis - Rate limiting + Cache
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: recibos-redis
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+    volumes:
+      - redis_data:/data
+    networks:
+      - recibos-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+    # Security hardening
+    user: "999:999"  # redis user in alpine image
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/redis
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ============================================
+  # Backend API - FastAPI (Producción)
+  # ============================================
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      target: production
+    container_name: recibos-backend
+    env_file:
+      - .env.production
+    environment:
+      - DATABASE_URL=sqlite:////data/recibos.db
+      - RATELIMIT_STORAGE_URL=redis://redis:6379/0
+      - RATELIMIT_STRATEGY=fixed-window
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    volumes:
+      - db_data:/data
+      - ./storage:/app/storage:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - recibos-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    # Security hardening
+    user: "10001:10001"  # appuser
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /app/storage/recibos
+      - /app/storage/uploads
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================
+  # Frontend - React + Vite + Nginx (Producción)
+  # ============================================
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      target: production
+    container_name: recibos-frontend
+    environment:
+      - VITE_API_URL=https://${DOMAIN:-recibos.clebc.gob.ve}
+    depends_on:
+      - backend
+    networks:
+      - recibos-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
+        reservations:
+          memory: 128M
+          cpus: '0.1'
+    # Security hardening
+    user: "10002:10002"  # nginxuser
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run/nginx
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5173/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  # ============================================
+  # Nginx Reverse Proxy (Producción con SSL)
+  # ============================================
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+      target: production
+    container_name: recibos-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+      - certbot_www:/var/www/certbot:ro
+      - certbot_etc:/etc/letsencrypt:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - recibos-network
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+        reservations:
+          memory: 128M
+          cpus: '0.25'
+    # Security hardening
+    user: "10003:10003"  # nginxuser
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run/nginx
+      - /var/log/nginx
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE  # Required for ports 80/443 as non-root
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================
+  # Backup Cron Job (Ejecuta daily a las 02:00)
+  # ============================================
+  backup:
+    image: alpine:3.20
+    container_name: recibos-backup
+    volumes:
+      - db_data:/data:ro
+      - ./backups:/backups
+      - ./scripts/backup-cron.sh:/backup.sh:ro
+    environment:
+      - DATABASE_PATH=/data/recibos.db
+      - BACKUP_RETENTION_DAYS=30
+    entrypoint: >
+      sh -c "
+        apk add --no-cache sqlite gzip dcron tzdata &&
+        cp /usr/share/zoneinfo/America/Caracas /etc/localtime &&
+        echo 'America/Caracas' > /etc/timezone &&
+        chmod +x /backup.sh &&
+        echo '0 2 * * * /backup.sh' | crontab - &&
+        crond -f -l 8
+      "
+    depends_on:
+      - backend
+    networks:
+      - recibos-network
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: '0.1'
+        reservations:
+          memory: 64M
+          cpus: '0.05'
+    # Security hardening
+    user: "0:0"  # Needs root for cron + sqlite
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /var/spool/cron
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ============================================
+  # Certbot - Let's Encrypt Certificate Management
+  # ============================================
+  certbot:
+    image: certbot/certbot:v2.10.0
+    container_name: recibos-certbot
+    volumes:
+      - certbot_etc:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+      - ./docker/nginx/certbot-renew.sh:/usr/local/bin/certbot-renew.sh:ro
+    environment:
+      - DOMAIN=${DOMAIN:-recibos.clebc.gob.ve}
+      - CERTBOT_EMAIL=${CERTBOT_EMAIL:-admin@recibos.clebc.gob.ve}
+    networks:
+      - recibos-network
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: '0.1'
+        reservations:
+          memory: 64M
+          cpus: '0.05'
+    # Security hardening
+    user: "0:0"  # Certbot needs root for port 80 validation
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    # Only run for initial cert issuance, then use cron in nginx
+    profiles:
+      - certbot
+    command: >
+      certonly
+      --webroot
+      --webroot-path=/var/www/certbot
+      --email ${CERTBOT_EMAIL:-admin@recibos.clebc.gob.ve}
+      --agree-tos
+      --no-eff-email
+      --force-renewal
+      -d ${DOMAIN:-recibos.clebc.gob.ve}
+      --non-interactive
+
+volumes:
+  db_data:
+    driver: local
+  redis_data:
+    driver: local
+  certbot_etc:
+    driver: local
+  certbot_www:
+    driver: local
+
+networks:
+  recibos-network:
+    driver: bridge
+    # Enable IPv6 if needed
+    # enable_ipv6: true

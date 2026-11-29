@@ -1,0 +1,205 @@
+/* CLEBC Design Tokens - CSS Custom Properties */
+/* Generated from tokens.json - Do not edit directly */
+
+:root {
+  /* Colors - Light Mode (Default) */
+  --clebc-color-primary: #FC8C12;
+  --clebc-color-primary-hover: #F98F1D;
+  --clebc-color-primary-light: #FC9F3B;
+  --clebc-color-primary-lighter: #FDAF5B;
+  --clebc-color-secondary: #EFDCC3;
+  --clebc-color-secondary-light: #DED0C0;
+  --clebc-color-background: #E6E0DB;
+  --clebc-color-card: #FFFFFF;
+  --clebc-color-text: #333333;
+  --clebc-color-text-secondary: #666666;
+  --clebc-color-text-muted: #999999;
+  --clebc-color-text-inverse: #FFFFFF;
+  --clebc-color-border: #DED0C0;
+  --clebc-color-border-light: #EFDCC3;
+  --clebc-color-success: #27AE60;
+  --clebc-color-success-light: #E8F5E9;
+  --clebc-color-warning: #F39C12;
+  --clebc-color-warning-light: #FFF3E0;
+  --clebc-color-error: #E74C3C;
+  --clebc-color-error-light: #FDEDEC;
+  --clebc-color-info: #3498DB;
+  --clebc-color-info-light: #EBF5FB;
+
+  /* Spacing */
+  --clebc-spacing-0: 0;
+  --clebc-spacing-1: 0.25rem;
+  --clebc-spacing-2: 0.5rem;
+  --clebc-spacing-3: 0.75rem;
+  --clebc-spacing-4: 1rem;
+  --clebc-spacing-5: 1.25rem;
+  --clebc-spacing-6: 1.5rem;
+  --clebc-spacing-8: 2rem;
+  --clebc-spacing-10: 2.5rem;
+  --clebc-spacing-12: 3rem;
+  --clebc-spacing-16: 4rem;
+  --clebc-spacing-20: 5rem;
+  --clebc-spacing-24: 6rem;
+
+  /* Typography */
+  --clebc-font-family-sans: 'Inter', system-ui, sans-serif;
+  --clebc-font-family-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  --clebc-font-size-xs: 0.75rem;
+  --clebc-font-size-sm: 0.875rem;
+  --clebc-font-size-base: 1rem;
+  --clebc-font-size-lg: 1.125rem;
+  --clebc-font-size-xl: 1.25rem;
+  --clebc-font-size-2xl: 1.5rem;
+  --clebc-font-size-3xl: 1.875rem;
+  --clebc-font-size-4xl: 2.25rem;
+  --clebc-font-size-5xl: 3rem;
+  --clebc-font-weight-normal: 400;
+  --clebc-font-weight-medium: 500;
+  --clebc-font-weight-semibold: 600;
+  --clebc-font-weight-bold: 700;
+  --clebc-line-height-tight: 1.25;
+  --clebc-line-height-normal: 1.5;
+  --clebc-line-height-relaxed: 1.75;
+  --clebc-letter-spacing-tight: -0.025em;
+  --clebc-letter-spacing-normal: 0;
+  --clebc-letter-spacing-wide: 0.025em;
+  --clebc-letter-spacing-wider: 0.05em;
+
+  /* Border Radius */
+  --clebc-border-radius-none: 0;
+  --clebc-border-radius-sm: 0.25rem;
+  --clebc-border-radius-md: 0.375rem;
+  --clebc-border-radius-lg: 0.5rem;
+  --clebc-border-radius-xl: 0.75rem;
+  --clebc-border-radius-2xl: 1rem;
+  --clebc-border-radius-full: 9999px;
+  --clebc-border-radius-card: 0.75rem;
+
+  /* Shadows */
+  --clebc-shadow-none: none;
+  --clebc-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --clebc-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --clebc-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --clebc-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --clebc-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --clebc-shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --clebc-shadow-modal: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+
+  /* Breakpoints */
+  --clebc-breakpoint-sm: 640px;
+  --clebc-breakpoint-md: 768px;
+  --clebc-breakpoint-lg: 1024px;
+  --clebc-breakpoint-xl: 1280px;
+  --clebc-breakpoint-2xl: 1536px;
+
+  /* Z-Index */
+  --clebc-z-index-hide: -1;
+  --clebc-z-index-base: 0;
+  --clebc-z-index-dropdown: 1000;
+  --clebc-z-index-sticky: 1100;
+  --clebc-z-index-fixed: 1200;
+  --clebc-z-index-modal-backdrop: 1300;
+  --clebc-z-index-modal: 1400;
+  --clebc-z-index-popover: 1500;
+  --clebc-z-index-tooltip: 1600;
+  --clebc-z-index-toast: 1700;
+
+  /* Transitions */
+  --clebc-transition-fast: 150ms;
+  --clebc-transition-normal: 200ms;
+  --clebc-transition-slow: 300ms;
+
+  /* Animations */
+  --clebc-animation-spin: spin 1s linear infinite;
+  --clebc-animation-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --clebc-animation-bounce: bounce 1s infinite;
+}
+
+/* Dark Mode Tokens */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --clebc-color-background: #1a1a1a;
+    --clebc-color-card: #2d2d2d;
+    --clebc-color-text: #F5F5F5;
+    --clebc-color-text-secondary: #B0B0B0;
+    --clebc-color-text-muted: #808080;
+    --clebc-color-text-inverse: #1a1a1a;
+    --clebc-color-border: #444444;
+    --clebc-color-border-light: #555555;
+    --clebc-color-success: #4ADE80;
+    --clebc-color-success-light: #14532D;
+    --clebc-color-warning: #FBBF24;
+    --clebc-color-warning-light: #78350F;
+    --clebc-color-error: #F87171;
+    --clebc-color-error-light: #7F1D1D;
+    --clebc-color-info: #60A5FA;
+    --clebc-color-info-light: #1E3A5F;
+  }
+}
+
+/* Explicit Dark Mode Class */
+.dark {
+  --clebc-color-background: #1a1a1a;
+  --clebc-color-card: #2d2d2d;
+  --clebc-color-text: #F5F5F5;
+  --clebc-color-text-secondary: #B0B0B0;
+  --clebc-color-text-muted: #808080;
+  --clebc-color-text-inverse: #1a1a1a;
+  --clebc-color-border: #444444;
+  --clebc-color-border-light: #555555;
+  --clebc-color-success: #4ADE80;
+  --clebc-color-success-light: #14532D;
+  --clebc-color-warning: #FBBF24;
+  --clebc-color-warning-light: #78350F;
+  --clebc-color-error: #F87171;
+  --clebc-color-error-light: #7F1D1D;
+  --clebc-color-info: #60A5FA;
+  --clebc-color-info-light: #1E3A5F;
+}
+
+/* Semantic Color Aliases for easier usage */
+:root {
+  /* Brand */
+  --color-brand-primary: var(--clebc-color-primary);
+  --color-brand-primary-hover: var(--clebc-color-primary-hover);
+  --color-brand-secondary: var(--clebc-color-secondary);
+
+  /* Background */
+  --color-bg-primary: var(--clebc-color-background);
+  --color-bg-card: var(--clebc-color-card);
+  --color-bg-hover: var(--clebc-color-secondary-light);
+
+  /* Text */
+  --color-text-primary: var(--clebc-color-text);
+  --color-text-secondary: var(--clebc-color-text-secondary);
+  --color-text-muted: var(--clebc-color-text-muted);
+  --color-text-inverse: var(--clebc-color-text-inverse);
+
+  /* Border */
+  --color-border-primary: var(--clebc-color-border);
+  --color-border-light: var(--clebc-color-border-light);
+
+  /* Status Colors */
+  --color-success: var(--clebc-color-success);
+  --color-success-bg: var(--clebc-color-success-light);
+  --color-warning: var(--clebc-color-warning);
+  --color-warning-bg: var(--clebc-color-warning-light);
+  --color-error: var(--clebc-color-error);
+  --color-error-bg: var(--clebc-color-error-light);
+  --color-info: var(--clebc-color-info);
+  --color-info-bg: var(--clebc-color-info-light);
+
+  /* Shadow */
+  --shadow-card: var(--clebc-shadow-card);
+  --shadow-card-hover: var(--clebc-shadow-card-hover);
+  --shadow-modal: var(--clebc-shadow-modal);
+
+  /* Radius */
+  --radius-card: var(--clebc-border-radius-card);
+  --radius-full: var(--clebc-border-radius-full);
+
+  /* Transition */
+  --transition-fast: var(--clebc-transition-fast);
+  --transition-normal: var(--clebc-transition-normal);
+  --transition-slow: var(--clebc-transition-slow);
+}

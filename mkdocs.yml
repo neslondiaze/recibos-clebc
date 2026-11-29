@@ -1,0 +1,156 @@
+site_name: CLEBC - Sistema de Recibos
+site_description: Documentación técnica del Sistema de Recibos de Sueldo CLEBC
+site_author: Equipo CLEBC
+site_url: https://docs.clebc.cl
+
+repo_name: CLEBC/recibos-clebc
+repo_url: https://github.com/CLEBC/recibos-clebc
+edit_uri: edit/main/docs/
+
+copyright: © 2025 CLEBC - Todos los derechos reservados
+
+theme:
+  name: material
+  language: es
+  palette:
+    # Light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: orange
+      accent: orange
+      toggle:
+        icon: material/weather-night
+        name: Cambiar a modo oscuro
+    # Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: orange
+      accent: orange
+      toggle:
+        icon: material/weather-sunny
+        name: Cambiar a modo claro
+  font:
+    text: Inter
+    code: JetBrains Mono
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - toc.integrate
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search:
+      lang: es
+  - mermaid2:
+      arguments:
+        theme: default
+        themeVariables:
+          primaryColor: "#FC8C12"
+          secondaryColor: "#EFDCC3"
+          background: "#E6E0DB"
+  - git-revision-date-localized:
+      type: date
+      locale: es
+      fallback_to_build_date: true
+  - minify:
+      minify_html: true
+  - glightbox:
+      effect: zoom
+  - awesome-pages:
+      collapse_single_pages: true
+
+markdown_extensions:
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.details
+  - pymdownx.critic
+  - pymdownx.caret
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.tilde
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+      toc_depth: 3
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/CLEBC/recibos-clebc
+    - icon: fontawesome/brands/docker
+      link: https://hub.docker.com/r/clebc/recibos
+  analytics:
+    provider: google
+    property: G-XXXXXXXXXX
+  version:
+    provider: mike
+
+nav:
+  - Inicio: index.md
+  - Guías:
+      - Inicio Rápido: guides/quickstart.md
+      - Autenticación: guides/auth.md
+      - Portal Empleado: guides/employee-portal.md
+      - Panel Admin: guides/admin-panel.md
+      - API Reference: guides/api-reference.md
+  - Arquitectura:
+      - Visión General: architecture/overview.md
+      - Flujo de Autenticación: architecture/auth-flow.md
+      - Flujo de Recibos: architecture/receipt-flow.md
+      - Base de Datos: architecture/database.md
+      - Infraestructura: architecture/infrastructure.md
+  - Desarrollo:
+      - Configuración Local: development/local-setup.md
+      - Estructura del Proyecto: development/project-structure.md
+      - Componentes UI: development/ui-components.md
+      - Design Tokens: development/design-tokens.md
+      - Testing: development/testing.md
+      - Storybook: development/storybook.md
+  - Despliegue:
+      - Docker: deployment/docker.md
+      - Kubernetes: deployment/kubernetes.md
+      - CI/CD: deployment/ci-cd.md
+      - Variables de Entorno: deployment/environment.md
+  - Runbooks:
+      - Deploy: runbooks/deploy.md
+      - Backup: runbooks/backup.md
+      - Restore: runbooks/restore.md
+      - Scaling: runbooks/scaling.md
+      - Incident Response: runbooks/incident-response.md
+  - API:
+      - Referencia OpenAPI: api/openapi.md
+      - Autenticación: api/authentication.md
+      - Endpoints: api/endpoints.md
+      - Códigos de Error: api/error-codes.md
+      - Rate Limiting: api/rate-limiting.md
+      - Ejemplos: api/examples.md
+  - Changelog: changelog.md
+  - Contribuir: contributing.md
+  - Licencia: license.md

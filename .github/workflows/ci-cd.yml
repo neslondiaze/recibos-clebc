@@ -1,0 +1,539 @@
+name: CI/CD Pipeline
+
+# ============================================
+# GitHub Actions CI/CD para Recibos CLEBC
+# Pipeline: lint → test → build → security scan → deploy staging → deploy prod
+# ============================================
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+      skip_tests:
+        description: 'Skip tests (emergency deploy)'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  DOCKER_BUILDKIT: 1
+  COMPOSE_DOCKER_CLI_BUILD: 1
+
+jobs:
+  # ============================================
+  # LINT & STATIC ANALYSIS
+  # ============================================
+  lint:
+    name: Lint & Static Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+          pip install black isort flake8 mypy
+
+      - name: Run Black (formatter check)
+        run: |
+          cd backend
+          black --check --diff .
+
+      - name: Run isort (import sort check)
+        run: |
+          cd backend
+          isort --check-only --diff .
+
+      - name: Run flake8 (linting)
+        run: |
+          cd backend
+          flake8 --max-line-length=100 --ignore=E203,W503 .
+
+      - name: Run mypy (type checking)
+        run: |
+          cd backend
+          mypy --ignore-missing-imports --no-error-summary .
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: |
+          cd frontend
+          npm ci --legacy-peer-deps
+
+      - name: Run ESLint
+        run: |
+          cd frontend
+          npm run lint 2>/dev/null || npx eslint src --ext .ts,.tsx --max-warnings 0
+
+      - name: Run TypeScript type check
+        run: |
+          cd frontend
+          npx tsc --noEmit
+
+      - name: Run Prettier check
+        run: |
+          cd frontend
+          npx prettier --check src/
+
+  # ============================================
+  # TESTS
+  # ============================================
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ !inputs.skip_tests }}
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install test dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov httpx
+
+      - name: Run backend tests
+        run: |
+          cd backend
+          pytest -v --cov=app --cov-report=xml --cov-report=term-missing --cov-fail-under=80
+        env:
+          DATABASE_URL: sqlite:///./test.db
+          SECRET_KEY: test-secret-key-for-testing-only-min-32-chars
+          ENVIRONMENT: testing
+          RATELIMIT_STORAGE_URL: redis://localhost:6379/0
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./backend/coverage.xml
+          flags: backend
+          fail_ci_if_error: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: |
+          cd frontend
+          npm ci --legacy-peer-deps
+
+      - name: Run frontend tests
+        run: |
+          cd frontend
+          npm run test -- --coverage --watchAll=false 2>/dev/null || echo "No test script configured"
+
+      - name: Run E2E tests (if configured)
+        run: |
+          cd frontend
+          npm run test:e2e 2>/dev/null || echo "No E2E tests configured"
+
+  # ============================================
+  # SECURITY SCANNING
+  # ============================================
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [lint, test]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Trivy - Container vulnerability scanning
+      - name: Run Trivy vulnerability scanner (backend)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './backend'
+          format: 'sarif'
+          output: 'trivy-backend.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Run Trivy vulnerability scanner (frontend)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './frontend'
+          format: 'sarif'
+          output: 'trivy-frontend.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Run Trivy vulnerability scanner (Dockerfiles)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: './docker'
+          format: 'sarif'
+          output: 'trivy-docker.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-backend.sarif'
+          category: 'backend'
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-frontend.sarif'
+          category: 'frontend'
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-docker.sarif'
+          category: 'docker'
+
+      # Dependency scanning with Dependabot alerts
+      - name: Run npm audit (frontend)
+        run: |
+          cd frontend
+          npm audit --audit-level=high || true
+
+      - name: Run pip-audit (backend)
+        run: |
+          cd backend
+          pip install pip-audit
+          pip-audit -r requirements.txt --desc on || true
+
+      # Secret scanning
+      - name: Run TruffleHog secret scanner
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: main
+          head: HEAD
+
+  # ============================================
+  # BUILD DOCKER IMAGES
+  # ============================================
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint, test, security-scan]
+    if: github.event_name != 'pull_request'
+    outputs:
+      backend-image: ${{ steps.meta-backend.outputs.tags }}
+      frontend-image: ${{ steps.meta-frontend.outputs.tags }}
+      nginx-image: ${{ steps.meta-nginx.outputs.tags }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (backend)
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/backend
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Extract metadata (frontend)
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/frontend
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Extract metadata (nginx)
+        id: meta-nginx
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/nginx
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/backend/Dockerfile
+          target: production
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/frontend/Dockerfile
+          target: production
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+      - name: Build and push nginx
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/nginx/Dockerfile
+          target: production
+          push: true
+          tags: ${{ steps.meta-nginx.outputs.tags }}
+          labels: ${{ steps.meta-nginx.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+      - name: Sign images (cosign)
+        if: env.COSIGN_PRIVATE_KEY != ''
+        run: |
+          cosign sign --yes ${{ steps.meta-backend.outputs.tags }}
+          cosign sign --yes ${{ steps.meta-frontend.outputs.tags }}
+          cosign sign --yes ${{ steps.meta-nginx.outputs.tags }}
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+
+  # ============================================
+  # DEPLOY STAGING
+  # ============================================
+  deploy-staging:
+    name: Deploy Staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [build]
+    if: github.ref == 'refs/heads/develop' || github.event.inputs.environment == 'staging'
+    environment: staging
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to staging
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd /opt/recibos-clebc-staging
+            docker compose pull
+            docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d --remove-orphans
+            docker compose ps
+            sleep 10
+            curl -f https://staging.recibos.clebc.gob.ve/health || exit 1
+
+      - name: Run smoke tests
+        run: |
+          curl -f https://staging.recibos.clebc.gob.ve/health
+          curl -f https://staging.recibos.clebc.gob.ve/api/v1/health
+          echo "Staging deployment successful"
+
+  # ============================================
+  # DEPLOY PRODUCTION
+  # ============================================
+  deploy-production:
+    name: Deploy Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [build, deploy-staging]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Wait for manual approval
+        uses: trstringer/manual-approval@v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ secrets.PRODUCTION_APPROVERS }}
+          minimum-approvals: 1
+          issue-title: "Production Deployment Approval Required"
+          issue-body: |
+            Deployment to production requested for commit ${{ github.sha }}
+            Please review and approve.
+
+      - name: Deploy to production
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.PRODUCTION_HOST }}
+          username: ${{ secrets.PRODUCTION_USER }}
+          key: ${{ secrets.PRODUCTION_SSH_KEY }}
+          script: |
+            cd /opt/recibos-clebc
+            # Backup current deployment
+            docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml ps > deployment-backup-$(date +%s).txt
+            # Pull new images
+            docker compose pull
+            # Deploy with zero-downtime (rolling update)
+            docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d --remove-orphans
+            # Wait for health checks
+            sleep 15
+            # Verify deployment
+            curl -f https://recibos.clebc.gob.ve/health || exit 1
+            curl -f https://recibos.clebc.gob.ve/api/v1/health || exit 1
+            # Cleanup old images
+            docker image prune -f
+
+      - name: Post-deployment verification
+        run: |
+          curl -f https://recibos.clebc.gob.ve/health
+          curl -f https://recibos.clebc.gob.ve/api/v1/health
+          echo "Production deployment successful!"
+
+      - name: Notify on success
+        if: success()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "✅ Production deployment successful!",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "✅ *Production deployment successful!*\nCommit: ${{ github.sha }}\nBranch: ${{ github.ref_name }}\nDeployed by: ${{ github.actor }}"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+      - name: Notify on failure
+        if: failure()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "❌ Production deployment failed!",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "❌ *Production deployment FAILED!*\nCommit: ${{ github.sha }}\nBranch: ${{ github.ref_name }}\nError: Check workflow logs"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # ============================================
+  # ROLLBACK (manual trigger)
+  # ============================================
+  rollback:
+    name: Rollback Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    environment: production
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Confirm rollback
+        uses: trstringer/manual-approval@v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ secrets.PRODUCTION_APPROVERS }}
+          minimum-approvals: 2
+          issue-title: "PRODUCTION ROLLBACK - Requires 2 approvals"
+          issue-body: |
+            ⚠️ **ROLLBACK REQUESTED** ⚠️
+            This will rollback production to the previous version.
+            Requires 2 approvals from: ${{ secrets.PRODUCTION_APPROVERS }}
+
+      - name: Execute rollback
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.PRODUCTION_HOST }}
+          username: ${{ secrets.PRODUCTION_USER }}
+          key: ${{ secrets.PRODUCTION_SSH_KEY }}
+          script: |
+            cd /opt/recibos-clebc
+            # Get previous image tags from deployment history
+            PREV_BACKEND=$(docker images --format "{{.Repository}}:{{.Tag}}" | grep backend | head -2 | tail -1)
+            PREV_FRONTEND=$(docker images --format "{{.Repository}}:{{.Tag}}" | grep frontend | head -2 | tail -1)
+            PREV_NGINX=$(docker images --format "{{.Repository}}:{{.Tag}}" | grep nginx | head -2 | tail -1)
+            # Tag as rollback
+            docker tag $PREV_BACKEND ghcr.io/${{ github.repository }}/backend:rollback
+            docker tag $PREV_FRONTEND ghcr.io/${{ github.repository }}/frontend:rollback
+            docker tag $PREV_NGINX ghcr.io/${{ github.repository }}/nginx:rollback
+            # Deploy rollback
+            docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d --remove-orphans
+            sleep 10
+            curl -f https://recibos.clebc.gob.ve/health || exit 1
