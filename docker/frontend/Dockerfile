@@ -14,7 +14,7 @@ RUN apk add --no-cache python3 make g++
 COPY frontend/package*.json ./
 
 # Install dependencies (including dev for build)
-RUN npm ci --legacy-peer-deps
+RUN npm install --legacy-peer-deps
 
 # Copy source code
 COPY frontend/ .
@@ -66,7 +66,7 @@ WORKDIR /app
 RUN apk add --no-cache python3 make g++
 
 COPY frontend/package*.json ./
-RUN npm ci --legacy-peer-deps
+RUN npm install --legacy-peer-deps
 
 COPY frontend/ .
 
