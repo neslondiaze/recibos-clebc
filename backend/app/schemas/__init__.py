@@ -48,6 +48,12 @@ from app.schemas.catalogo import (
     ConfiguracionUpdate,
     LogoUploadResponse,
 )
+from app.schemas.notificacion import (
+    NotificacionBase,
+    NotificacionCreate,
+    NotificacionResponse,
+    NotificacionListParams,
+)
 
 __all__ = [
     # Usuario
@@ -90,4 +96,9 @@ __all__ = [
     "ConfiguracionResponse",
     "ConfiguracionUpdate",
     "LogoUploadResponse",
+    # Notificaciones
+    "NotificacionBase",
+    "NotificacionCreate",
+    "NotificacionResponse",
+    "NotificacionListParams",
 ]

@@ -11,6 +11,7 @@ from app.models.auditoria import AuditoriaLog
 from app.models.tipo_nomina import TipoNomina
 from app.models.tipo_empleado import TipoEmpleado
 from app.models.configuracion import Configuracion
+from app.models.notificacion import Notificacion, TipoNotificacion
 
 __all__ = [
     "Usuario",
@@ -24,4 +25,6 @@ __all__ = [
     "TipoNomina",
     "TipoEmpleado",
     "Configuracion",
+    "Notificacion",
+    "TipoNotificacion",
 ]

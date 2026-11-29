@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # Base de datos
-    DATABASE_URL: str = "sqlite:////data/recibos.db"
+    DATABASE_URL: str = "sqlite:////home/nedp/Desarrollo/recibos-clebc/data/recibos.db"
 
     # CORS - acepta string (comma-separated) o list
     CORS_ORIGINS: Union[str, List[str]] = ["http://localhost", "http://localhost:5173", "http://frontend"]

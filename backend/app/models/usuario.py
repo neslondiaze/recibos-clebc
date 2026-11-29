@@ -65,6 +65,11 @@ class Usuario(Base):
         "AuditoriaLog",
         back_populates="usuario"
     )
+    notificaciones: Mapped[List["Notificacion"]] = relationship(
+        "Notificacion",
+        back_populates="usuario",
+        cascade="all, delete-orphan"
+    )
 
     # Índices compuestos
     __table_args__ = (

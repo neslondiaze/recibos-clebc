@@ -31,7 +31,10 @@ target_metadata = Base.metadata
 
 def get_url():
     """Obtener URL de base de datos desde settings."""
-    return settings.DATABASE_URL.replace("sqlite://", "sqlite+aiosqlite://")
+    # The DATABASE_URL is sqlite:////data/recibos.db (absolute path with 4 slashes)
+    # We need to convert to sqlite+aiosqlite:////data/recibos.db (still 4 slashes)
+    url = settings.DATABASE_URL.replace("sqlite://", "sqlite+aiosqlite://")
+    return url
 
 
 def run_migrations_offline() -> None:

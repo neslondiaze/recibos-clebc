@@ -13,7 +13,7 @@ import os
 from app.core.config import settings
 from app.core.database import engine, Base, get_db
 from app.core.rate_limit import setup_rate_limiting
-from app.api.v1 import auth, empleados, periodos, recibos, cargas, portal, admin, configuracion
+from app.api.v1 import auth, empleados, periodos, recibos, cargas, portal, admin, configuracion, notificaciones
 
 
 @asynccontextmanager
@@ -64,6 +64,7 @@ app.include_router(cargas.router, prefix="/api/v1/cargas", tags=["Cargas Masivas
 app.include_router(portal.router, prefix="/api/v1/portal", tags=["Portal Empleado"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["Administración"])
 app.include_router(configuracion.router, prefix="/api/v1/configuracion", tags=["Configuración"])
+app.include_router(notificaciones.router, prefix="/api/v1/notificaciones", tags=["Notificaciones"])
 
 
 @app.get("/health", tags=["Health Check"])

@@ -132,12 +132,12 @@ export default function Recibos() {
       return
     }
     try {
-      const res = await api.get(`/recibos/${id}/html`, { responseType: 'blob' })
+      const res = await api.get(`/recibos/${id}/html`, { responseType: 'text' })
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/html' }))
       win.location.href = url
-      window.setTimeout(() => window.URL.revokeObjectURL(url), 5 * 60 * 1000)
-    } catch {
+    } catch (error) {
       win.close()
+      console.error('Error cargando recibo HTML:', error)
       toast.error('Error cargando el recibo')
     }
   }

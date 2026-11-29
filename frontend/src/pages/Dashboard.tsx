@@ -14,8 +14,11 @@ import {
   BriefcaseBusiness,
   HelpCircle,
   Loader2,
+  ShieldCheck,
+  X,
 } from 'lucide-react'
 import { clsx } from 'clsx'
+import { VerificationModule } from '@/components/VerificationModule'
 
 interface StatsCardProps {
   title: string
@@ -68,20 +71,18 @@ interface QuickActionProps {
   title: string
   description: string
   icon: React.ReactNode
-  href: string
+  href?: string
   color: string
   roles?: string[]
+  onClick?: () => void
 }
 
-function QuickAction({ title, description, icon, href, color, roles }: QuickActionProps) {
+function QuickAction({ title, description, icon, href, color, roles, onClick }: QuickActionProps) {
   const { user } = useAuth()
   if (roles && user && !roles.includes(user.rol)) return null
 
-  return (
-    <Link
-      to={href}
-      className="card p-5 hover:shadow-card-hover transition-all duration-200 group"
-    >
+  const content = (
+    <div className="card p-5 hover:shadow-card-hover transition-all duration-200 group cursor-pointer">
       <div className="flex items-start gap-4">
         <div className={clsx('w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0', color)}>
           {icon}
@@ -94,8 +95,14 @@ function QuickAction({ title, description, icon, href, color, roles }: QuickActi
         </div>
         <ChevronRight className="w-5 h-5 text-clebc-text-secondary group-hover:text-clebc-primary transition-colors" />
       </div>
-    </Link>
+    </div>
   )
+
+  if (onClick) {
+    return <div onClick={onClick}>{content}</div>
+  }
+
+  return <Link to={href!}>{content}</Link>
 }
 
 // Tipo para el breakdown de trabajadores
@@ -168,6 +175,7 @@ export default function Dashboard() {
   const [mesesCargados, setMesesCargados] = useState<MesCargado[]>([])
   
   const [loading, setLoading] = useState(true)
+  const [showVerificationModal, setShowVerificationModal] = useState(false)
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -372,6 +380,14 @@ export default function Dashboard() {
               color="bg-purple-100 text-purple-600"
               roles={['admin', 'rrhh']}
             />
+            <QuickAction
+              title="Verificar Recibo"
+              description="Verifica la autenticidad de un recibo mediante su código"
+              icon={<ShieldCheck className="w-5 h-5" />}
+              color="bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300"
+              roles={['admin', 'rrhh', 'empleado']}
+              onClick={() => setShowVerificationModal(true)}
+            />
           </>
         )}
 
@@ -397,6 +413,23 @@ export default function Dashboard() {
           />
         )}
       </div>
+
+      {/* Verification Modal */}
+      {showVerificationModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="w-full max-w-md bg-white dark:bg-clebc-card rounded-2xl shadow-xl">
+            <div className="card-header flex items-center justify-between p-4 border-b">
+              <h2 className="text-lg font-semibold">Verificar Recibo</h2>
+              <button onClick={() => setShowVerificationModal(false)} className="text-clebc-text-secondary hover:text-clebc-text">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="card-body p-4">
+              <VerificationModule onClose={() => setShowVerificationModal(false)} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

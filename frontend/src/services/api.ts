@@ -139,6 +139,7 @@ export const recibosApi = {
   downloadPdf: (id: number) => api.get(`/recibos/${id}/pdf`, { responseType: 'blob' }),
   viewHtml: (id: number) => api.get(`/recibos/${id}/html`),
   regenerar: (id: number) => api.post(`/recibos/${id}/regenerar`),
+  verificar: (code: string) => api.get(`/recibos/verificar/${code}`),
 }
 
 export const portalApi = {
@@ -325,4 +326,43 @@ export interface PeriodoResponse {
   creado_en: string
   nombre: string
   periodo_key: string
+}
+
+// Tipos para notificaciones
+export type TipoNotificacion =
+  | 'info'
+  | 'success'
+  | 'warning'
+  | 'error'
+  | 'recibo_generado'
+  | 'recibo_entregado'
+  | 'periodo_cercano'
+  | 'carga_exitosa'
+  | 'carga_fallida'
+  | 'sistema'
+
+export interface Notificacion {
+  id: number
+  tipo: TipoNotificacion
+  titulo: string
+  mensaje: string
+  leida: boolean
+  datos_extra: string | null
+  creado_en: string
+  leida_en: string | null
+}
+
+export interface NotificacionesListParams {
+  leida?: boolean
+  tipo?: TipoNotificacion
+  page?: number
+  page_size?: number
+}
+
+// API de notificaciones
+export const notificacionesApi = {
+  list: (params?: NotificacionesListParams) => api.get('/notificaciones', { params }),
+  countUnread: () => api.get('/notificaciones/no-leidas/count'),
+  markAsRead: (id: number) => api.put(`/notificaciones/${id}/leer`),
+  markAllAsRead: () => api.put('/notificaciones/leer-todas'),
 }

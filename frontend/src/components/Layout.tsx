@@ -13,10 +13,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  Bell,
 } from 'lucide-react'
 import { useState } from 'react'
 import { clsx } from 'clsx'
 import { useConfiguracionPublica } from '../hooks/useConfiguracionPublica'
+import NotificationBell from './NotificationBell'
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'rrhh', 'empleado'] },
@@ -180,6 +182,7 @@ export default function Layout() {
             </div>
 
             <div className="flex items-center gap-4">
+              <NotificationBell onNotificationRead={() => {}} />
               <div className="hidden sm:block text-right">
                 <p className="text-sm font-medium text-clebc-text">{user?.nombre_completo}</p>
                 <p className="text-xs text-clebc-text-secondary capitalize">{user?.rol}</p>
