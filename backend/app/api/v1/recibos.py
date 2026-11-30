@@ -3,10 +3,7 @@ Endpoints de Gestión de Recibos de Pago.
 """
 from typing import Optional, List
 import io
-import base64
 import json
-import hashlib
-import hmac
 import os
 from io import BytesIO
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request, Response
@@ -25,6 +22,9 @@ from app.models.empleado import Empleado
 from app.models.recibo import Recibo, EstadoRecibo
 from app.models.periodo import Periodo
 from app.models.concepto import Concepto
+from app.services.recibo_verificacion import (
+    generar_datos_verificacion,
+)
 from app.schemas.recibo import (
     ReciboResponse,
     ReciboFiltros,
@@ -365,7 +365,6 @@ def generar_html_recibo(recibo: Recibo) -> str:
     from decimal import Decimal
     import os
     import secrets
-    from app.core.config import settings
     
     empleado = recibo.empleado
     periodo = recibo.periodo
@@ -386,36 +385,10 @@ def generar_html_recibo(recibo: Recibo) -> str:
     # Obtener logo en base64
     logo_b64 = _get_logo_base64()
     
-    # Generar código de verificación/autenticación con HMAC-SHA256
-    secret_key = settings.SECRET_KEY.get_secret_value() if hasattr(settings.SECRET_KEY, 'get_secret_value') else str(settings.SECRET_KEY)
-    verification_data = f"{recibo.id}-{recibo.empleado_id}-{recibo.periodo_id}-{recibo.neto_a_cobrar}-{recibo.creado_en}"
-    verification_code = hmac.new(
-        secret_key.encode(), 
-        verification_data.encode(), 
-        hashlib.sha256
-    ).hexdigest()[:16].upper()
-    
-    # Datos QR: solo campos requeridos
-    qr_data = {
-        "empleado": h(empleado.nombre_completo if empleado else "N/A"),
-        "recibo_numero": recibo.id,
-        "quincena": h(periodo.nombre if periodo else "N/A"),
-        "fecha_emision": recibo.fecha_emision.strftime('%d/%m/%Y') if recibo.fecha_emision else 'N/A',
-        "verification_code": verification_code,
-        "hash": recibo.hash_contenido if recibo.hash_contenido else 'N/A'
-    }
-    
-    # Generar QR code
-    qr_json = json.dumps(qr_data, separators=(',', ':'), ensure_ascii=False)
-    qr = qrcode.QRCode(version=None, box_size=6, border=4, error_correction=qrcode.constants.ERROR_CORRECT_M)
-    qr.add_data(qr_json)
-    qr.make(fit=True)
-    qr_img = qr.make_image(fill_color="black", back_color="white")
-    
-    # Convertir QR a base64
-    qr_buffer = BytesIO()
-    qr_img.save(qr_buffer, format='PNG')
-    qr_base64 = base64.b64encode(qr_buffer.getvalue()).decode()
+    # Usar módulo unificado para verificación y QR
+    datos_verificacion = generar_datos_verificacion(recibo, empleado, periodo)
+    verification_code = datos_verificacion["verification_code"]
+    qr_base64 = datos_verificacion["qr_base64"]
     
     # CSP nonce para scripts inline (si los hay)
     import secrets

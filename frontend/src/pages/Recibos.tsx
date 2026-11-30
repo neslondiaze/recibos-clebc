@@ -263,17 +263,15 @@ export default function Recibos() {
                             >
                               <Eye className="w-4 h-4" />
                             </button>
-                            {r.archivo_pdf_path && (
-                              <button
-                                type="button"
-                                onClick={() => void downloadPdf(r.id, r.empleado_cedula)}
-                                className="p-2 btn btn-ghost btn-sm text-clebc-text-secondary hover:text-clebc-primary"
-                                title="Descargar PDF"
-                                aria-label="Descargar PDF"
-                              >
-                                <Download className="w-4 h-4" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => void downloadPdf(r.id, r.empleado_cedula)}
+                              className="p-2 btn btn-ghost btn-sm text-clebc-text-secondary hover:text-clebc-primary"
+                              title="Descargar PDF"
+                              aria-label="Descargar PDF"
+                            >
+                              <Download className="w-4 h-4" />
+                            </button>
                           </div>
                         </td>
                       </tr>
