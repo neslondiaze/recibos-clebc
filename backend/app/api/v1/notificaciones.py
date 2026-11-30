@@ -7,14 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update
 from sqlalchemy.orm import selectinload
 from typing import Optional, List
+from pydantic import BaseModel
 
 from app.core.database import get_db
-from app.api.v1.auth import get_current_user
+from app.api.v1.auth import get_current_user, require_roles
 from app.models.notificacion import Notificacion, TipoNotificacion
-from app.models.usuario import Usuario
-from app.schemas.notificacion import NotificacionResponse, NotificacionListParams
+from app.models.usuario import Usuario, RolUsuario
+from app.schemas.notificacion import NotificacionResponse, NotificacionListParams, NotificacionCreate
 
-router = APIRouter(prefix="/notificaciones", tags=["Notificaciones"])
+router = APIRouter(tags=["Notificaciones"])
 
 
 @router.get("", response_model=List[NotificacionResponse])
@@ -81,3 +82,92 @@ async def marcar_todas_leidas(
     )
     await db.commit()
     return {"ok": True}
+
+
+# ==================== ENDPOINTS ADMIN ====================
+
+class NotificacionAdminCreate(BaseModel):
+    """Esquema para crear notificaciones desde admin"""
+    tipo: TipoNotificacion
+    titulo: str
+    mensaje: str
+    datos_extra: Optional[str] = None
+    usuario_ids: Optional[List[int]] = None  # None = broadcast a todos
+    solo_activos: bool = True
+
+
+@router.post("/admin/crear", response_model=dict)
+async def crear_notificacion_admin(
+    data: NotificacionAdminCreate,
+    current_user: Usuario = Depends(require_roles(RolUsuario.ADMIN, RolUsuario.RRHH)),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Crear notificación individual o masiva (broadcast).
+    Solo ADMIN y RRHH.
+    """
+    # Determinar destinatarios
+    if data.usuario_ids:
+        # Notificación individual a usuarios específicos
+        query = select(Usuario.id).where(Usuario.id.in_(data.usuario_ids))
+        if data.solo_activos:
+            query = query.where(Usuario.activo == True)
+        result = await db.execute(query)
+        destinatarios = result.scalars().all()
+        
+        if not destinatarios:
+            raise HTTPException(400, "No se encontraron usuarios válidos")
+    else:
+        # Broadcast a todos los usuarios
+        query = select(Usuario.id)
+        if data.solo_activos:
+            query = query.where(Usuario.activo == True)
+        result = await db.execute(query)
+        destinatarios = result.scalars().all()
+    
+    # Crear notificaciones en lote
+    notificaciones = [
+        Notificacion(
+            usuario_id=uid,
+            tipo=data.tipo,
+            titulo=data.titulo,
+            mensaje=data.mensaje,
+            datos_extra=data.datos_extra,
+        )
+        for uid in destinatarios
+    ]
+    
+    db.add_all(notificaciones)
+    await db.commit()
+    
+    return {
+        "ok": True,
+        "enviadas": len(notificaciones),
+        "tipo": "individual" if data.usuario_ids else "broadcast"
+    }
+
+
+@router.get("/admin/usuarios", response_model=List[dict])
+async def listar_usuarios_para_notificar(
+    current_user: Usuario = Depends(require_roles(RolUsuario.ADMIN, RolUsuario.RRHH)),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Listar usuarios para selector de destinatarios.
+    Solo ADMIN y RRHH.
+    """
+    query = select(Usuario.id, Usuario.email, Usuario.nombre_completo, Usuario.rol, Usuario.activo).where(
+        Usuario.activo == True
+    ).order_by(Usuario.nombre_completo)
+    result = await db.execute(query)
+    usuarios = result.all()
+    
+    return [
+        {
+            "id": u.id,
+            "email": u.email,
+            "nombre": u.nombre_completo or u.email,
+            "rol": u.rol.value if hasattr(u.rol, 'value') else u.rol,
+        }
+        for u in usuarios
+    ]

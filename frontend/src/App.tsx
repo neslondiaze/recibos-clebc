@@ -8,6 +8,7 @@ import TwoFADisable from './pages/TwoFADisable'
 import Dashboard from './pages/Dashboard'
 import Empleados from './pages/Empleados'
 import EmpleadoForm from './pages/EmpleadoForm'
+import EmpleadoRecibos from './pages/EmpleadoRecibos'
 import Periodos from './pages/Periodos'
 import Cargas from './pages/Cargas'
 import Recibos from './pages/Recibos'
@@ -85,6 +86,7 @@ function App() {
           <Route path="/empleados" element={<Empleados />} />
           <Route path="/empleados/nuevo" element={<EmpleadoForm />} />
           <Route path="/empleados/:id/editar" element={<EmpleadoForm />} />
+          <Route path="/empleados/:id/recibos" element={<EmpleadoRecibos />} />
           <Route path="/periodos" element={<Periodos />} />
           <Route path="/cargas" element={<Cargas />} />
           <Route path="/recibos" element={<Recibos />} />

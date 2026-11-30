@@ -399,3 +399,55 @@ async def get_anios_disponibles(
     anios = [row[0] for row in result.all()]
 
     return anios
+
+
+@router.get("/recibos-disponibles/periodos", response_model=List[dict])
+@limiter.limit("30/minute")
+async def get_periodos_disponibles(
+    request: Request,
+    anio: int = Query(..., ge=2020, le=2050),
+    current_user: Usuario = Depends(require_roles(RolUsuario.EMPLEADO, RolUsuario.RRHH, RolUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener períodos disponibles para un año específico del empleado."""
+    # Buscar empleado vinculado
+    result = await db.execute(
+        select(Empleado).where(Empleado.usuario_id == current_user.id)
+    )
+    empleado = result.scalar_one_or_none()
+
+    if not empleado and current_user.rol in [RolUsuario.RRHH, RolUsuario.ADMIN] and current_user.cedula:
+        result = await db.execute(
+            select(Empleado).where(Empleado.cedula == current_user.cedula)
+        )
+        empleado = result.scalar_one_or_none()
+
+    if not empleado:
+        return []
+
+    result = await db.execute(
+        select(Periodo.id, Periodo.anio, Periodo.mes, Periodo.quincena)
+        .join(Recibo, Recibo.periodo_id == Periodo.id)
+        .where(Recibo.empleado_id == empleado.id)
+        .where(Periodo.anio == anio)
+        .distinct()
+        .order_by(Periodo.mes.desc(), Periodo.quincena.desc())
+    )
+    
+    meses = [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ]
+    
+    periodos = [
+        {
+            "id": row[0], 
+            "anio": row[1], 
+            "mes": row[2], 
+            "quincena": row[3],
+            "nombre": f"{'1ª Quincena' if row[3] == 1 else '2ª Quincena'} {meses[row[2] - 1]} {row[1]}"
+        }
+        for row in result.all()
+    ]
+
+    return periodos

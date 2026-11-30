@@ -146,6 +146,8 @@ export const portalApi = {
   misRecibos: (params?: PortalRecibosParams) => api.get('/portal/mis-recibos', { params }),
   downloadPdf: (id: number) => api.get(`/portal/mis-recibos/${id}/pdf`, { responseType: 'blob' }),
   viewHtml: (id: number) => api.get(`/portal/mis-recibos/${id}/html`),
+  getAniosDisponibles: () => api.get('/portal/recibos-disponibles/anios'),
+  getPeriodosDisponibles: (anio: number) => api.get('/portal/recibos-disponibles/periodos', { params: { anio } }),
 }
 
 export const cargasApi = {
@@ -240,6 +242,7 @@ export interface PortalRecibosParams {
   page?: number
   page_size?: number
   periodo_id?: number
+  anio?: number
 }
 
 export interface CargasListParams {
@@ -365,4 +368,7 @@ export const notificacionesApi = {
   countUnread: () => api.get('/notificaciones/no-leidas/count'),
   markAsRead: (id: number) => api.put(`/notificaciones/${id}/leer`),
   markAllAsRead: () => api.put('/notificaciones/leer-todas'),
+  // Admin
+  adminCrear: (data: any) => api.post('/notificaciones/admin/crear', data),
+  adminUsuarios: () => api.get('/notificaciones/admin/usuarios'),
 }

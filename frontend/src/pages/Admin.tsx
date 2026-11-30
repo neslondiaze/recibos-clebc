@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
-import { api, type AuditoriaParams, configuracionApi, resolveApiAssetUrl, type ConfiguracionItem } from '../services/api'
-import { Users, Shield, Database, TrendingUp, Loader2, Download, FileText, UserX, UserCheck, Briefcase, Upload, ChevronLeft, ChevronRight, Calendar, X, Settings, Plus, Pencil, Trash2, Check, Power, Image as ImageIcon, AlertCircle, RefreshCw, Building2 } from 'lucide-react'
+import { api, type AuditoriaParams, configuracionApi, resolveApiAssetUrl, type ConfiguracionItem, notificacionesApi, type TipoNotificacion } from '../services/api'
+import { Users, Shield, Database, TrendingUp, Loader2, Download, FileText, UserX, UserCheck, Briefcase, Upload, ChevronLeft, ChevronRight, Calendar, X, Settings, Plus, Pencil, Trash2, Check, Power, Image as ImageIcon, AlertCircle, RefreshCw, Building2, Bell, Send, User, MessageSquare } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { clsx } from 'clsx'
 
@@ -29,11 +29,12 @@ interface AuditoriaLog {
   creado_en: string
 }
 
-type TabId = 'usuarios' | 'auditoria' | 'estadisticas' | 'backup' | 'configuracion'
+type TabId = 'usuarios' | 'auditoria' | 'notificaciones' | 'estadisticas' | 'backup' | 'configuracion'
 
 const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'usuarios', label: 'Usuarios', icon: Users },
   { id: 'auditoria', label: 'Auditoría', icon: Shield },
+  { id: 'notificaciones', label: 'Notificaciones', icon: Bell },
   { id: 'estadisticas', label: 'Estadísticas', icon: TrendingUp },
   { id: 'backup', label: 'Backup', icon: Database },
   { id: 'configuracion', label: 'Configuración', icon: Settings },
@@ -715,6 +716,278 @@ function ConfiguracionPanel() {
   )
 }
 
+// Componente para panel de notificaciones admin
+function NotificacionesAdminPanel() {
+  const [modo, setModo] = useState<'broadcast' | 'individual'>('broadcast')
+  const [tipo, setTipo] = useState<TipoNotificacion>('info')
+  const [titulo, setTitulo] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [usuariosSeleccionados, setUsuariosSeleccionados] = useState<number[]>([])
+  const [usuariosDisponibles, setUsuariosDisponibles] = useState<Array<{id: number, email: string, nombre: string, rol: string}>>([])
+  const [loadingUsuarios, setLoadingUsuarios] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [soloActivos, setSoloActivos] = useState(true)
+
+  const TIPOS_NOTIFICACION: { value: TipoNotificacion; label: string; icon: React.ReactNode; color: string; bgColor: string; borderColor: string; ringColor: string }[] = [
+    { value: 'info', label: 'Información', icon: <MessageSquare className="w-4 h-4" />, color: 'text-blue-500', bgColor: 'bg-blue-500/10', borderColor: 'border-blue-500', ringColor: 'bg-blue-500/20' },
+    { value: 'success', label: 'Éxito', icon: <Check className="w-4 h-4" />, color: 'text-green-500', bgColor: 'bg-green-500/10', borderColor: 'border-green-500', ringColor: 'bg-green-500/20' },
+    { value: 'warning', label: 'Advertencia', icon: <AlertCircle className="w-4 h-4" />, color: 'text-amber-500', bgColor: 'bg-amber-500/10', borderColor: 'border-amber-500', ringColor: 'bg-amber-500/20' },
+    { value: 'error', label: 'Error', icon: <X className="w-4 h-4" />, color: 'text-red-500', bgColor: 'bg-red-500/10', borderColor: 'border-red-500', ringColor: 'bg-red-500/20' },
+    { value: 'recibo_generado', label: 'Recibo generado', icon: <FileText className="w-4 h-4" />, color: 'text-indigo-500', bgColor: 'bg-indigo-500/10', borderColor: 'border-indigo-500', ringColor: 'bg-indigo-500/20' },
+    { value: 'recibo_entregado', label: 'Recibo entregado', icon: <UserCheck className="w-4 h-4" />, color: 'text-purple-500', bgColor: 'bg-purple-500/10', borderColor: 'border-purple-500', ringColor: 'bg-purple-500/20' },
+    { value: 'periodo_cercano', label: 'Período cercano', icon: <Calendar className="w-4 h-4" />, color: 'text-orange-500', bgColor: 'bg-orange-500/10', borderColor: 'border-orange-500', ringColor: 'bg-orange-500/20' },
+    { value: 'carga_exitosa', label: 'Carga exitosa', icon: <Upload className="w-4 h-4" />, color: 'text-teal-500', bgColor: 'bg-teal-500/10', borderColor: 'border-teal-500', ringColor: 'bg-teal-500/20' },
+    { value: 'carga_fallida', label: 'Carga fallida', icon: <AlertCircle className="w-4 h-4" />, color: 'text-rose-500', bgColor: 'bg-rose-500/10', borderColor: 'border-rose-500', ringColor: 'bg-rose-500/20' },
+    { value: 'sistema', label: 'Sistema', icon: <Settings className="w-4 h-4" />, color: 'text-gray-500', bgColor: 'bg-gray-500/10', borderColor: 'border-gray-500', ringColor: 'bg-gray-500/20' },
+  ]
+
+  useEffect(() => {
+    cargarUsuarios()
+  }, [soloActivos])
+
+  const cargarUsuarios = async () => {
+    setLoadingUsuarios(true)
+    try {
+      const res = await notificacionesApi.adminUsuarios()
+      setUsuariosDisponibles(res.data)
+    } catch (error) {
+      toast.error('Error cargando usuarios')
+    } finally {
+      setLoadingUsuarios(false)
+    }
+  }
+
+  const handleEnviar = async () => {
+    if (!titulo.trim() || !mensaje.trim()) {
+      toast.error('Título y mensaje son obligatorios')
+      return
+    }
+    if (modo === 'individual' && usuariosSeleccionados.length === 0) {
+      toast.error('Selecciona al menos un destinatario')
+      return
+    }
+
+    setEnviando(true)
+    try {
+      await notificacionesApi.adminCrear({
+        tipo,
+        titulo,
+        mensaje,
+        usuario_ids: modo === 'individual' ? usuariosSeleccionados : undefined,
+        solo_activos: soloActivos,
+      })
+      toast.success(`Notificación enviada a ${modo === 'broadcast' ? 'todos los usuarios' : `${usuariosSeleccionados.length} usuario(s)`}`)
+      setTitulo('')
+      setMensaje('')
+      setUsuariosSeleccionados([])
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      toast.error(detail || 'Error enviando notificación')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  const toggleUsuario = (id: number) => {
+    setUsuariosSeleccionados(prev => 
+      prev.includes(id) ? prev.filter(u => u !== id) : [...prev, id]
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold text-clebc-text">Enviar Notificaciones</h2>
+          <p className="text-clebc-text-secondary">Envía notificaciones a todos los usuarios o a destinatarios específicos</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={soloActivos}
+              onChange={(e) => setSoloActivos(e.target.checked)}
+              className="checkbox checkbox-clebc"
+            />
+            Solo usuarios activos
+          </label>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-body">
+          <h3 className="font-medium text-clebc-text mb-4">Modo de envío</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className={clsx(
+              'relative flex cursor-pointer items-center justify-center p-4 border-2 rounded-lg transition-all',
+              modo === 'broadcast' 
+                ? 'border-clebc-primary bg-clebc-primary/5' 
+                : 'border-clebc-secondary-light hover:border-clebc-primary/50'
+            )}>
+              <input
+                type="radio"
+                name="modo"
+                value="broadcast"
+                checked={modo === 'broadcast'}
+                onChange={() => setModo('broadcast')}
+                className="sr-only"
+              />
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto mb-2 rounded-full bg-blue-100 flex items-center justify-center">
+                  <Send className="w-6 h-6 text-blue-600" />
+                </div>
+                <p className="font-medium text-clebc-text">Broadcast (Todos)</p>
+                <p className="text-sm text-clebc-text-secondary mt-1">Envía a todos los usuarios del sistema</p>
+              </div>
+            </label>
+            <label className={clsx(
+              'relative flex cursor-pointer items-center justify-center p-4 border-2 rounded-lg transition-all',
+              modo === 'individual' 
+                ? 'border-clebc-primary bg-clebc-primary/5' 
+                : 'border-clebc-secondary-light hover:border-clebc-primary/50'
+            )}>
+              <input
+                type="radio"
+                name="modo"
+                value="individual"
+                checked={modo === 'individual'}
+                onChange={() => setModo('individual')}
+                className="sr-only"
+              />
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto mb-2 rounded-full bg-green-100 flex items-center justify-center">
+                  <User className="w-6 h-6 text-green-600" />
+                </div>
+                <p className="font-medium text-clebc-text">Individual</p>
+                <p className="text-sm text-clebc-text-secondary mt-1">Selecciona destinatarios específicos</p>
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-body">
+          <h3 className="font-medium text-clebc-text mb-4">Tipo de notificación</h3>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            {TIPOS_NOTIFICACION.map((t) => (
+              <label key={t.value} className={clsx(
+                'relative flex flex-col items-center p-3 border-2 rounded-lg cursor-pointer transition-all',
+                tipo === t.value 
+                  ? `${t.borderColor} ${t.bgColor}` 
+                  : 'border-clebc-secondary-light hover:border-clebc-primary/50'
+              )}>
+                <input
+                  type="radio"
+                  name="tipo"
+                  value={t.value}
+                  checked={tipo === t.value}
+                  onChange={() => setTipo(t.value)}
+                  className="sr-only"
+                />
+                <div className={clsx('w-10 h-10 rounded-full flex items-center justify-center mb-2', t.ringColor)}>
+                  {t.icon}
+                </div>
+                <span className="text-sm font-medium text-clebc-text text-center">{t.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {modo === 'individual' && (
+        <div className="card">
+          <div className="card-body">
+            <h3 className="font-medium text-clebc-text mb-4">Destinatarios</h3>
+            {loadingUsuarios ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="w-8 h-8 animate-spin text-clebc-primary" />
+              </div>
+            ) : usuariosDisponibles.length === 0 ? (
+              <p className="text-clebc-text-secondary text-center py-8">No hay usuarios disponibles</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-96 overflow-y-auto">
+                {usuariosDisponibles.map((u) => (
+                  <label key={u.id} className={clsx(
+                    'relative flex items-center gap-3 p-3 border rounded-lg cursor-pointer transition-all',
+                    usuariosSeleccionados.includes(u.id)
+                      ? 'border-clebc-primary bg-clebc-primary/5'
+                      : 'border-clebc-secondary-light hover:border-clebc-primary/50'
+                  )}>
+                    <input
+                      type="checkbox"
+                      checked={usuariosSeleccionados.includes(u.id)}
+                      onChange={() => toggleUsuario(u.id)}
+                      className="checkbox checkbox-clebc"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-clebc-text truncate">{u.nombre}</p>
+                      <p className="text-sm text-clebc-text-secondary truncate">{u.email}</p>
+                      <span className="inline-block mt-1 px-2 py-0.5 text-xs rounded-full badge-clebc">{u.rol}</span>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="card-body">
+          <h3 className="font-medium text-clebc-text mb-4">Contenido de la notificación</h3>
+          <div className="space-y-4">
+            <div className="form-group">
+              <label htmlFor="titulo" className="label">Título *</label>
+              <input
+                id="titulo"
+                type="text"
+                value={titulo}
+                onChange={(e) => setTitulo(e.target.value)}
+                className="input"
+                placeholder="Asunto de la notificación"
+                maxLength={200}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="mensaje" className="label">Mensaje *</label>
+              <textarea
+                id="mensaje"
+                value={mensaje}
+                onChange={(e) => setMensaje(e.target.value)}
+                className="input"
+                placeholder="Contenido del mensaje..."
+                rows={5}
+                required
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          onClick={handleEnviar}
+          disabled={enviando || !titulo.trim() || !mensaje.trim() || (modo === 'individual' && usuariosSeleccionados.length === 0)}
+          className="btn btn-primary"
+        >
+          {enviando ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              Enviando...
+            </>
+          ) : (
+            <>
+              <Send className="w-4 h-4 mr-2" />
+              {modo === 'broadcast' ? 'Enviar a todos' : `Enviar a ${usuariosSeleccionados.length} usuario(s)`}
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+}
 export default function Admin() {
   const [activeTab, setActiveTab] = useState<TabId>('usuarios')
   const [loading, setLoading] = useState(false)
@@ -1246,7 +1519,18 @@ export default function Admin() {
             </div>
           </div>
 
-          {/* Estadísticas Tab */}
+      {/* Notificaciones Tab */}
+      <div
+        role="tabpanel"
+        id="panel-notificaciones"
+        aria-labelledby="tab-notificaciones"
+        hidden={activeTab !== 'notificaciones'}
+        className={activeTab !== 'notificaciones' ? 'hidden' : ''}
+      >
+        <NotificacionesAdminPanel />
+      </div>
+
+      {/* Estadísticas Tab */}
           <div
             role="tabpanel"
             id="panel-estadisticas"

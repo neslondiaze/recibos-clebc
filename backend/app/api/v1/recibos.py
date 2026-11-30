@@ -5,6 +5,8 @@ from typing import Optional, List
 import io
 import json
 import os
+import hmac
+import hashlib
 from io import BytesIO
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request, Response
 from fastapi.responses import HTMLResponse, StreamingResponse
@@ -24,6 +26,7 @@ from app.models.periodo import Periodo
 from app.models.concepto import Concepto
 from app.services.recibo_verificacion import (
     generar_datos_verificacion,
+    generar_verification_code,
 )
 from app.schemas.recibo import (
     ReciboResponse,
@@ -279,13 +282,10 @@ async def verificar_recibo(
     )
     recibos = result.scalars().all()
     
-    # Obtener SECRET_KEY para HMAC (igual que en generar_html_recibo)
-    secret_key = settings.SECRET_KEY.get_secret_value() if hasattr(settings.SECRET_KEY, 'get_secret_value') else str(settings.SECRET_KEY)
-    
     recibo_encontrado = None
     for r in recibos:
-        verification_data = f"{r.id}-{r.empleado_id}-{r.periodo_id}-{r.neto_a_cobrar}-{r.creado_en}"
-        calculated_code = hmac.new(secret_key.encode(), verification_data.encode(), hashlib.sha256).hexdigest()[:16].upper()
+        # Usar función unificada para generar código de verificación
+        calculated_code = generar_verification_code(r)
         if calculated_code == verification_code.upper():
             recibo_encontrado = r
             break
@@ -354,57 +354,65 @@ async def verificar_recibo(
 
 
 def generar_html_recibo(recibo: Recibo) -> str:
-    """Generar HTML para visualización del recibo con logo, verificación y QR."""
+    """Generar HTML para visualización del recibo con logo, verificación y QR.
+    Layout idéntico al modelo oficial del CLEBC (primera imagen): tabla de 4 columnas
+    (Concepto | Asignaciones | Concepto | Deducciones), código de verificación + QR,
+    y NETO A COBRAR destacado.
+    """
     import qrcode
     import base64
-    import json
-    import hashlib
-    import hmac
     import html
-    from io import BytesIO
-    from decimal import Decimal
-    import os
     import secrets
-    
+    from decimal import Decimal
+
     empleado = recibo.empleado
     periodo = recibo.periodo
     detalles = recibo.detalles
-    
+
     # Separar asignaciones y deducciones
     asignaciones = [d for d in detalles if d.concepto and d.concepto.tipo.value == "ASIGNACION"]
     deducciones = [d for d in detalles if d.concepto and d.concepto.tipo.value == "DEDUCCION"]
-    
+
     total_asignaciones = sum(d.valor for d in asignaciones)
     total_deducciones = sum(d.valor for d in deducciones)
     neto = total_asignaciones - total_deducciones
-    
+
     # Helper para escapar HTML
     def h(text: str) -> str:
         return html.escape(str(text), quote=True)
-    
+
+    # Formatear moneda al estilo del recibo oficial (puntos para miles, coma para decimales)
+    def fmt_moneda(valor: Decimal) -> str:
+        return f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
     # Obtener logo en base64
     logo_b64 = _get_logo_base64()
-    
+
     # Usar módulo unificado para verificación y QR
     datos_verificacion = generar_datos_verificacion(recibo, empleado, periodo)
     verification_code = datos_verificacion["verification_code"]
     qr_base64 = datos_verificacion["qr_base64"]
-    
-    # CSP nonce para scripts inline (si los hay)
-    import secrets
+
+    # CSP nonce
     csp_nonce = secrets.token_urlsafe(16)
-    
+
     # Escapar todos los valores para HTML
     institucion_escaped = h("CONSEJO LEGISLATIVO DEL ESTADO BOLIVARIANO DE COJEDES")
+    direccion_escaped = h("DIRECCIÓN DE TALENTO HUMANO")
     verification_code_escaped = h(verification_code)
     periodo_nombre_escaped = h(periodo.nombre if periodo else "N/A")
-    empleado_nombre = h(empleado.nombre_completo if empleado else "N/A")
+
+    # Datos del empleado
+    empleado_nombre = h((empleado.nombres + " " + empleado.apellidos) if empleado else "N/A")
     empleado_cedula = h(empleado.cedula if empleado else "N/A")
-    cargo_escaped = h(empleado.cargo if empleado and empleado.cargo else "N/A")
+    cargo_escaped = h(empleado.cargo if empleado and empleado.cargo else "—")
+    departamento_escaped = h(empleado.departamento if empleado else "N/A")
     tipo_nomina_escaped = h(empleado.tipo_nomina if empleado else "N/A")
     fecha_ingreso_escaped = h(empleado.fecha_ingreso.strftime('%d/%m/%Y') if empleado and empleado.fecha_ingreso else "N/A")
     fecha_emision = h(recibo.fecha_emision.strftime('%d/%m/%Y') if recibo.fecha_emision else 'N/A')
+    periodo_tabla = h(periodo.nombre if periodo else "N/A")
     hash_completo_escaped = h(recibo.hash_contenido if recibo.hash_contenido else 'N/A')
+    creado_en_str = h(recibo.creado_en.strftime('%d/%m/%Y %H:%M') if recibo.creado_en else '')
     
     # HTML con CSP, sin onerror inline, valores escapados
     html_content = f"""<!DOCTYPE html>
@@ -412,186 +420,171 @@ def generar_html_recibo(recibo: Recibo) -> str:
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'nonce-{csp_nonce}';">
-    <meta charset="UTF-8">
     <title>Recibo de Pago - {recibo.id}</title>
     <style>
-        body {{ font-family: Arial, sans-serif; margin: 0; padding: 20px; font-size: 12px; }}
-        .page {{ max-width: 800px; margin: 0 auto; border: 1px solid #ddd; padding: 20px; }}
-        .header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 15px; }}
-        .header-left {{ display: flex; align-items: center; gap: 15px; }}
-        .logo {{ max-width: 80px; max-height: 80px; }}
-        .institution {{ text-align: left; }}
-        .institution h2 {{ margin: 0; font-size: 16px; font-weight: bold; color: #1a3c6e; }}
-        .institution p {{ margin: 2px 0; font-size: 11px; color: #555; }}
-        .verification {{ text-align: right; }}
-        .verification-code {{ font-family: monospace; font-size: 11px; background: #f5f5f5; padding: 5px 10px; border-radius: 4px; border: 1px solid #ddd; }}
-        .verification-label {{ font-size: 10px; color: #666; margin-bottom: 3px; display: block; }}
-        .title {{ text-align: center; margin: 20px 0; }}
-        .title h1 {{ margin: 0; font-size: 22px; font-weight: bold; color: #1a3c6e; }}
-        .title p {{ margin: 5px 0 0; font-size: 14px; color: #666; }}
-        .info-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 20px 0; }}
-        .info-item {{ padding: 5px 0; }}
-        .label {{ font-weight: bold; color: #666; font-size: 11px; }}
-        .value {{ font-weight: bold; font-size: 12px; }}
-        table {{ width: 100%; border-collapse: collapse; margin: 15px 0; }}
-        th, td {{ border: 1px solid #ddd; padding: 6px; text-align: left; font-size: 11px; }}
-        th {{ background-color: #1a3c6e; color: white; font-weight: bold; padding: 8px; }}
-        .asignacion {{ background-color: #f0fff0; }}
-        .deduccion {{ background-color: #fff0f0; }}
-        .total-row {{ display: flex; justify-content: space-between; padding: 8px; font-weight: bold; font-size: 12px; }}
-        .neto {{ background-color: #1a3c6e; color: white; padding: 12px; font-size: 14px; text-align: right; }}
-        .qr-section {{ text-align: center; margin-top: 30px; padding-top: 20px; border-top: 2px solid #333; }}
-        .qr-code {{ margin: 0 auto 10px; }}
-        .qr-label {{ font-size: 10px; color: #666; margin-top: 5px; }}
-        .footer {{ margin-top: 30px; padding-top: 15px; border-top: 2px solid #333; text-align: center; font-size: 9px; color: #666; }}
+        @page {{ size: A4; margin: 10mm 12mm 12mm 12mm; }}
+        body {{ font-family: Arial, sans-serif; margin: 0; padding: 0; font-size: 11px; color: #000; }}
+        .page {{ width: 780px; margin: 0 auto; }}
+        .header-institucion {{ text-align: center; margin-bottom: 6px; }}
+        .header-institucion h2 {{ margin: 0; font-size: 15px; font-weight: bold; color: #003366; letter-spacing: 0.5px; }}
+        .header-institucion p {{ margin: 1px 0; font-size: 9.5px; color: #0056a0; }}
+        .linea-separadora {{ border: 0; border-top: 2px solid #003366; margin: 6px 0 4px 0; }}
+        .titulo-recibo {{ text-align: center; margin: 4px 0 2px 0; }}
+        .titulo-recibo h1 {{ margin: 0; font-size: 16px; font-weight: bold; color: #003366; }}
+        .subtitulo-recibo {{ text-align: center; margin: 0 0 8px 0; font-size: 10px; color: #333; }}
+        .tabla-datos {{ width: 100%; border-collapse: collapse; margin: 0 0 8px 0; font-size: 10px; }}
+        .tabla-datos td {{ border: 0.5px solid #999; padding: 3px 5px; vertical-align: middle; }}
+        .tabla-datos .label {{ font-weight: bold; width: 22%; background: #f5f5f5; }}
+        .tabla-datos .valor {{ width: 28%; }}
+        .verif-qr {{ width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; }}
+        .verif-qr td {{ border: 0.5px solid #999; padding: 5px; vertical-align: middle; }}
+        .verif-label {{ font-weight: bold; font-size: 9px; width: 42%; }}
+        .verif-codigo {{ font-family: monospace; font-weight: bold; font-size: 11px; text-align: center; width: 28%; }}
+        .qr-cell {{ width: 30%; text-align: center; }}
+        .tabla-principal {{ width: 100%; border-collapse: collapse; margin: 4px 0 6px 0; font-size: 10px; }}
+        .tabla-principal th {{ border: 0.5px solid #003366; background: #003366; color: #fff; font-weight: bold; padding: 4px; text-align: center; font-size: 9.5px; }}
+        .tabla-principal td {{ border: 0.5px solid #999; padding: 3px 5px; vertical-align: top; }}
+        .tabla-principal td.num {{ text-align: right; }}
+        .tabla-principal col.concepto {{ width: 33%; }}
+        .tabla-principal col.valor {{ width: 17%; }}
+        .fila-total {{ background: #e8f0fe; font-weight: bold; }}
+        .fila-total td {{ border-top: 1.5px solid #003366; }}
+        .fila-neto {{ background: #006600; color: #fff; font-weight: bold; font-size: 11px; }}
+        .fila-neto td {{ border-top: 1.5px solid #003366; text-align: center; }}
+        .pie {{ margin-top: 14px; font-size: 8px; color: #555; border-top: 0.5px solid #999; padding-top: 5px; }}
+        .pie p {{ margin: 2px 0; }}
+        .firma {{ margin-top: 10px; font-size: 8px; color: #333; }}
+        .firma p {{ margin: 1px 0; text-align: center; }}
         @media print {{
-            @page {{ margin: 0; }}
-            body {{ margin: 0; }}
+            body {{ margin: 0; padding: 0; }}
             .no-print {{ display: none; }}
         }}
     </style>
 </head>
 <body>
     <div class="page">
-        <!-- HEADER CON LOGO, INSTITUCIÓN Y CÓDIGO DE VERIFICACIÓN -->
-        <div class="header">
-            <div class="header-left">
-                <img src="data:image/png;base64,{logo_b64}" class="logo" alt="Logo" />
-                <div class="institution">
-                    <h2>{institucion_escaped}</h2>
-                    <p>Sistema de Gestión de Nómina</p>
-                    <p>Recibo de Pago de Nómina</p>
-                </div>
-            </div>
-            <div class="verification">
-                <span class="verification-label">CÓDIGO DE VERIFICACIÓN Y AUTENTICACIÓN</span>
-                <div class="verification-code">{verification_code_escaped}</div>
-            </div>
+        <!-- ENCABEZADO INSTITUCIONAL -->
+        <div class="header-institucion">
+            <img src="data:image/png;base64,{logo_b64}" alt="Logo CLEBC" style="width: 55px; height: 55px; float: left; margin-right: 10px;" />
+            <h2>{institucion_escaped}</h2>
+            <p>{direccion_escaped}</p>
         </div>
-        
+        <hr class="linea-separadora" />
+
         <!-- TÍTULO DEL RECIBO -->
-        <div class="title">
+        <div class="titulo-recibo">
             <h1>RECIBO DE PAGO DE NÓMINA</h1>
-            <p>N° {recibo.id} - {periodo_nombre_escaped}</p>
+            <p class="subtitulo-recibo">{periodo_nombre_escaped}</p>
         </div>
-        
-        <!-- DATOS DEL EMPLEADO -->
-        <div class="info-grid">
-            <div class="info-item">
-                <span class="label">Empleado:</span>
-                <span class="value">{empleado_nombre}</span>
-            </div>
-            <div class="info-item">
-                <span class="label">Cédula:</span>
-                <span class="value">{empleado_cedula}</span>
-            </div>
-            <div class="info-item">
-                <span class="label">Período:</span>
-                <span class="value">{periodo_nombre_escaped}</span>
-            </div>
-            <div class="info-item">
-                <span class="label">Fecha Emisión:</span>
-                <span class="value">{fecha_emision}</span>
-            </div>
-            <div class="info-item">
-                <span class="label">Cargo:</span>
-                <span class="value">{cargo_escaped}</span>
-            </div>
-            <div class="info-item">
-                <span class="label">Tipo Nómina:</span>
-                <span class="value">{tipo_nomina_escaped}</span>
-            </div>
-            <div class="info-item">
-                <span class="label">Fecha Ingreso:</span>
-                <span class="value">{fecha_ingreso_escaped}</span>
-            </div>
-        </div>
-            
-            <!-- ASIGNACIONES -->
-            <h3 style="color: #1a3c6e; border-bottom: 1px solid #1a3c6e; padding-bottom: 5px;">ASIGNACIONES</h3>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Concepto</th>
-                        <th style="text-align: right;">Valor</th>
-                    </tr>
-                </thead>
-                <tbody>
+
+        <!-- DATOS DEL EMPLEADO (tabla 4 columnas) -->
+        <table class="tabla-datos">
+            <tr>
+                <td class="label">Cédula:</td>
+                <td class="valor">{empleado_cedula}</td>
+                <td class="label">Nombres:</td>
+                <td class="valor">{empleado_nombre}</td>
+            </tr>
+            <tr>
+                <td class="label">Cargo:</td>
+                <td class="valor">{cargo_escaped}</td>
+                <td class="label">Departamento:</td>
+                <td class="valor">{departamento_escaped}</td>
+            </tr>
+            <tr>
+                <td class="label">Tipo Nómina:</td>
+                <td class="valor">{tipo_nomina_escaped}</td>
+                <td class="label">Fecha Ingreso:</td>
+                <td class="valor">{fecha_ingreso_escaped}</td>
+            </tr>
+            <tr>
+                <td class="label">Período:</td>
+                <td class="valor">{periodo_tabla}</td>
+                <td class="label">Fecha Emisión:</td>
+                <td class="valor">{fecha_emision}</td>
+            </tr>
+        </table>
+
+        <!-- CÓDIGO DE VERIFICACIÓN + QR -->
+        <table class="verif-qr">
+            <tr>
+                <td class="verif-label">CÓDIGO DE VERIFICACIÓN</td>
+                <td class="verif-codigo">{verification_code_escaped}</td>
+                <td class="qr-cell">
+                    <img src="data:image/png;base64,{qr_base64}" alt="QR verificación" style="width: 34px; height: 34px;" />
+                </td>
+            </tr>
+        </table>
+
+        <!-- TABLA PRINCIPAL: CONCEPTO | ASIGNACIONES | CONCEPTO | DEDUCCIONES -->
+        <table class="tabla-principal">
+            <colgroup>
+                <col class="concepto">
+                <col class="valor">
+                <col class="concepto">
+                <col class="valor">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>CONCEPTO</th>
+                    <th>ASIGNACIONES</th>
+                    <th>CONCEPTO</th>
+                    <th>DEDUCCIONES</th>
+                </tr>
+            </thead>
+            <tbody>
     """
     
-    # Agregar filas de asignaciones
-    for d in asignaciones:
-        concepto_nombre = h(d.concepto.nombre if d.concepto else 'N/A')
-        html_content += f"""
-            <tr class="asignacion">
-                <td>{concepto_nombre}</td>
-                <td style="text-align: right;">{d.valor:,.2f}</td>
-            </tr>
-        """
+    # Construir filas combinadas (asignaciones a la izquierda, deducciones a la derecha)
+    max_filas = max(len(asignaciones), len(deducciones))
+    for i in range(max_filas):
+        html_content += "<tr>"
+        # Asignación (par izquierda)
+        if i < len(asignaciones):
+            a = asignaciones[i]
+            concepto_nombre = h(a.concepto.nombre if a.concepto else 'N/A')
+            html_content += f"<td>{concepto_nombre}</td><td class='num'>{fmt_moneda(a.valor)}</td>"
+        else:
+            html_content += "<td></td><td></td>"
+        # Deducción (par derecha)
+        if i < len(deducciones):
+            d = deducciones[i]
+            concepto_nombre = h(d.concepto.nombre if d.concepto else 'N/A')
+            html_content += f"<td>{concepto_nombre}</td><td class='num'>{fmt_moneda(d.valor)}</td>"
+        else:
+            html_content += "<td></td><td></td>"
+        html_content += "</tr>"
     
+    # Filas de totales en la tabla principal de 4 columnas
     html_content += f"""
-                </tbody>
-            </table>
-            
-            <div style="display: flex; justify-content: space-between; font-weight: bold; padding: 10px; background-color: #f0fff0; border: 1px solid #ddd; margin-bottom: 10px;">
-                <span>TOTAL ASIGNACIONES</span>
-                <span>{total_asignaciones:,.2f}</span>
-            </div>
-            
-            <h3 style="color: #1a3c6e; border-bottom: 1px solid #1a3c6e; padding-bottom: 5px;">DEDUCCIONES</h3>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Concepto</th>
-                        <th style="text-align: right;">Valor</th>
-                    </tr>
-                </thead>
-                <tbody>
-        """
-    
-    # Agregar filas de deducciones
-    for d in deducciones:
-        concepto_nombre = h(d.concepto.nombre if d.concepto else 'N/A')
-        html_content += f"""
-            <tr class="deduccion">
-                <td>{concepto_nombre}</td>
-                <td style="text-align: right;">{d.valor:,.2f}</td>
-            </tr>
-        """
-    
-    html_content += f"""
-                </tbody>
-            </table>
-            
-            <div style="display: flex; justify-content: space-between; font-weight: bold; padding: 10px; background-color: #fff0f0; border: 1px solid #ddd; margin-bottom: 10px;">
-                <span>TOTAL DEDUCCIONES</span>
-                <span>{total_deducciones:,.2f}</span>
-            </div>
-            
-            <div style="display: flex; justify-content: space-between; padding: 12px; background-color: #1a3c6e; color: white; font-size: 14px; font-weight: bold; border-radius: 4px;">
-                <span>NETO A COBRAR</span>
-                <span>{neto:,.2f}</span>
-            </div>
-            
-            <!-- CÓDIGO QR CON DATOS REQUERIDOS -->
-            <div class="qr-section">
-                <div class="qr-code">
-                    <img src="data:image/png;base64,{qr_base64}" alt="Código QR de verificación" style="width: 120px; height: 120px;" />
-                </div>
-                <p class="qr-label">Escanee para verificar la autenticidad del recibo</p>
-            </div>
-            
-            <!-- FOOTER CON HASH Y VERIFICACIÓN -->
-            <div class="footer">
-                <p>Documento generado automáticamente - {recibo.creado_en.strftime('%d/%m/%Y %H:%M') if recibo.creado_en else ''}</p>
-                <p>Hash de integridad (SHA-256): {hash_completo_escaped}</p>
-                <p>Código de verificación: {verification_code_escaped}</p>
-                <p>Este documento es válido sin firma física según normativa vigente. Verifique en: sistema.clebc.gob.ve/verificar/{verification_code_escaped}</p>
-            </div>
+                <tr class="fila-total">
+                    <td>TOTAL ASIGNACIONES</td>
+                    <td class="num">{fmt_moneda(Decimal(str(total_asignaciones)))}</td>
+                    <td>TOTAL DEDUCCIONES</td>
+                    <td class="num">{fmt_moneda(Decimal(str(total_deducciones)))}</td>
+                </tr>
+                <tr class="fila-neto">
+                    <td colspan="4">NETO A COBRAR &nbsp;&nbsp;|&nbsp;&nbsp; {fmt_moneda(Decimal(str(neto)))}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- PIE DE PÁGINA -->
+        <div class="pie">
+            <p>Este recibo fue generado automáticamente el {creado_en_str} por el Sistema de Nómina del CLEBC.</p>
+            <p>Hash de integridad (SHA-256): {hash_completo_escaped}</p>
+            <p>Documento válido sin firma física según normativa vigente.</p>
         </div>
-    </body>
-    </html>
-    """
+
+        <div class="firma">
+            <p>_________________________________                    _________________________________</p>
+            <p>Recibí Conforme                                                    Autorizado por Talento Humano</p>
+            <p>Cédula: {empleado_cedula}                                                            Fecha: {fecha_emision}</p>
+        </div>
+    </div>
+</body>
+</html>
+"""
     
     return html_content
 

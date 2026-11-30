@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
-import { api, type PortalRecibosParams } from '../services/api'
-import { FileText, Loader2, Download, Eye, ChevronLeft, ChevronRight, MoreVertical, Printer, CheckCircle, Clock, XCircle } from 'lucide-react'
+import { api, portalApi, type PortalRecibosParams } from '../services/api'
+import { Calendar } from 'lucide-react'
+import { FileText, Loader2, Download, Eye, ChevronLeft, ChevronRight, Printer, CheckCircle, Clock, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { clsx } from 'clsx'
 
@@ -36,33 +37,47 @@ export default function Portal() {
     page: 1,
     page_size: 10,
     periodo_id: undefined,
+    anio: new Date().getFullYear(), // Año actual por defecto
   })
   const [periodos, setPeriodos] = useState<any[]>([])
+  const [aniosDisponibles, setAniosDisponibles] = useState<number[]>([])
   const [totalItems, setTotalItems] = useState(0)
-  const [activeDropdown, setActiveDropdown] = useState<number | null>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
 
-  // Close dropdown on outside click
+  // Cargar años disponibles al montar
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setActiveDropdown(null)
-      }
-    }
-    // Usar 'click' en lugar de 'mousedown' para que los onClick de los botones se ejecuten antes
-    document.addEventListener('click', handleClickOutside)
-    return () => document.removeEventListener('click', handleClickOutside)
+    loadAniosDisponibles()
   }, [])
 
+  // Cargar períodos cuando cambia el año
+  useEffect(() => {
+    loadPeriodos()
+  }, [filters.anio])
+
+  // Cargar recibos cuando cambian los filtros
   useEffect(() => {
     loadRecibos()
-    loadPeriodos()
   }, [filters])
+
+  const loadAniosDisponibles = async () => {
+    try {
+      const res = await portalApi.getAniosDisponibles()
+      const years = res.data.sort((a: number, b: number) => b - a)
+      setAniosDisponibles(years)
+      
+      // Si el año actual no está en la lista, usar el más reciente
+      const currentYear = new Date().getFullYear()
+      if (!years.includes(currentYear) && years.length > 0) {
+        setFilters(prev => ({ ...prev, anio: years[0] }))
+      }
+    } catch (error) {
+      console.error('Error cargando años:', error)
+    }
+  }
 
   const loadRecibos = async () => {
     setLoading(true)
     try {
-      const res = await api.get('/portal/mis-recibos', { params: filters })
+      const res = await portalApi.misRecibos(filters)
       setRecibos(res.data)
       // Try to get total from headers or response
       setTotalItems(res.headers?.['x-total-count'] ? Number(res.headers['x-total-count']) : res.data.length)
@@ -74,16 +89,27 @@ export default function Portal() {
   }
 
   const loadPeriodos = async () => {
+    if (!filters.anio) {
+      setPeriodos([])
+      return
+    }
     try {
-      const res = await api.get('/periodos?page_size=50')
+      const res = await portalApi.getPeriodosDisponibles(filters.anio)
       setPeriodos(res.data)
+      
+      // Si el período seleccionado ya no existe en el nuevo año, limpiarlo
+      if (filters.periodo_id) {
+        const periodoExiste = res.data.some((p: any) => p.id === filters.periodo_id)
+        if (!periodoExiste) {
+          setFilters(prev => ({ ...prev, periodo_id: undefined, page: 1 }))
+        }
+      }
     } catch (error) {
       console.error('Error cargando períodos:', error)
     }
   }
 
   const downloadPdf = async (id: number, periodo: string) => {
-    setActiveDropdown(null)
     try {
       const res = await api.get(`/portal/mis-recibos/${id}/pdf`, { responseType: 'blob' })
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
@@ -99,16 +125,55 @@ export default function Portal() {
     }
   }
 
-  const viewHtml = (id: number) => {
-    setActiveDropdown(null)
-    window.open(`/api/v1/portal/mis-recibos/${id}/html`, '_blank')
+  const viewHtml = async (id: number) => {
+    try {
+      const res = await portalApi.viewHtml(id)
+      const win = window.open('', '_blank')
+      if (!win) {
+        toast.error('Permite las ventanas emergentes para ver el recibo')
+        return
+      }
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/html' }))
+      win.location.href = url
+    } catch (error) {
+      console.error('Error cargando recibo HTML:', error)
+      toast.error('Error cargando el recibo')
+    }
   }
 
-  const printRecibo = (id: number) => {
-    setActiveDropdown(null)
-    const printWindow = window.open(`/api/v1/portal/mis-recibos/${id}/html`, '_blank')
-    if (printWindow) {
-      printWindow.onload = () => printWindow.print()
+  const printRecibo = async (id: number) => {
+    try {
+      const res = await portalApi.viewHtml(id)
+      const printWindow = window.open('', '_blank')
+      if (!printWindow) {
+        toast.error('Permite las ventanas emergentes para imprimir el recibo')
+        return
+      }
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/html' }))
+      printWindow.location.href = url
+      
+      // Reliable print trigger for blob URLs
+      const triggerPrint = () => {
+        try {
+          printWindow.print()
+        } catch (e) {
+          console.warn('Print failed:', e)
+        }
+      }
+      
+      // Try multiple approaches for reliability
+      if (printWindow.document.readyState === 'complete') {
+        // Already loaded
+        setTimeout(triggerPrint, 100)
+      } else {
+        // Wait for load
+        printWindow.onload = () => setTimeout(triggerPrint, 100)
+        // Fallback in case onload doesn't fire
+        setTimeout(triggerPrint, 1000)
+      }
+    } catch (error) {
+      console.error('Error cargando recibo para imprimir:', error)
+      toast.error('Error preparando impresión')
     }
   }
 
@@ -156,7 +221,20 @@ export default function Portal() {
       {/* Filtros */}
       <div className="card mb-6">
         <div className="card-body">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="form-group">
+              <label htmlFor="anio" className="label">Año</label>
+              <select
+                id="anio"
+                value={filters.anio || ''}
+                onChange={(e) => setFilters((prev) => ({ ...prev, anio: e.target.value ? Number(e.target.value) : undefined, periodo_id: undefined, page: 1 }))}
+                className="input"
+              >
+                {aniosDisponibles.map((anio) => (
+                  <option key={anio} value={anio}>{anio}</option>
+                ))}
+              </select>
+            </div>
             <div className="form-group">
               <label htmlFor="periodo_id" className="label">Filtrar por período</label>
               <select
@@ -164,14 +242,18 @@ export default function Portal() {
                 value={filters.periodo_id || ''}
                 onChange={(e) => setFilters((prev) => ({ ...prev, periodo_id: e.target.value ? Number(e.target.value) : undefined, page: 1 }))}
                 className="input"
+                disabled={periodos.length === 0}
               >
                 <option value="">Todos los períodos</option>
                 {periodos.map((p) => (
                   <option key={p.id} value={p.id}>{p.nombre}</option>
                 ))}
               </select>
+              {periodos.length === 0 && (
+                <p className="text-xs text-clebc-text-secondary mt-1">Sin períodos en este año</p>
+              )}
             </div>
-            <div className="form-group sm:col-span-2">
+            <div className="form-group lg:col-span-1">
               <label className="label">Resultados por página</label>
               <select
                 value={filters.page_size}
@@ -239,58 +321,34 @@ export default function Portal() {
                         </span>
                       </td>
                       <td>
-                        <div
-                          className="relative"
-                          ref={dropdownRef}
-                        >
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setActiveDropdown(activeDropdown === r.id ? null : r.id)
-                            }}
+                            onClick={() => downloadPdf(r.id, r.periodo_nombre)}
                             className="btn btn-ghost btn-sm p-2 text-clebc-text-secondary hover:text-clebc-primary hover:bg-clebc-background rounded-lg"
-                            aria-expanded={activeDropdown === r.id}
-                            aria-haspopup="true"
-                            aria-label={`Acciones para recibo ${r.periodo_nombre}`}
+                            title="Descargar PDF"
+                            aria-label={`Descargar PDF de ${r.periodo_nombre}`}
                           >
-                            <MoreVertical className="w-4 h-4" aria-hidden="true" />
+                            <Download className="w-4 h-4" aria-hidden="true" />
                           </button>
-
-                          {activeDropdown === r.id && (
-                            <div
-                              className="dropdown right-0 mt-1 z-50"
-                              role="menu"
-                              aria-label={`Acciones para ${r.periodo_nombre}`}
-                            >
-                              <>
-                                  <button
-                                    onClick={() => downloadPdf(r.id, r.periodo_nombre)}
-                                    className="dropdown-item"
-                                    role="menuitem"
-                                  >
-                                    <Download className="w-4 h-4" aria-hidden="true" />
-                                    Descargar PDF
-                                  </button>
-                                  <button
-                                    onClick={() => viewHtml(r.id)}
-                                    className="dropdown-item"
-                                    role="menuitem"
-                                  >
-                                    <Eye className="w-4 h-4" aria-hidden="true" />
-                                    Ver en navegador
-                                  </button>
-                                  <button
-                                    onClick={() => printRecibo(r.id)}
-                                    className="dropdown-item"
-                                    role="menuitem"
-                                  >
-                                    <Printer className="w-4 h-4" aria-hidden="true" />
-                                    Imprimir
-                                  </button>
-                                </>
-                            </div>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => viewHtml(r.id)}
+                            className="btn btn-ghost btn-sm p-2 text-clebc-text-secondary hover:text-blue-600 hover:bg-clebc-background rounded-lg"
+                            title="Ver en navegador"
+                            aria-label={`Ver en navegador ${r.periodo_nombre}`}
+                          >
+                            <Eye className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => printRecibo(r.id)}
+                            className="btn btn-ghost btn-sm p-2 text-clebc-text-secondary hover:text-green-600 hover:bg-clebc-background rounded-lg"
+                            title="Imprimir"
+                            aria-label={`Imprimir ${r.periodo_nombre}`}
+                          >
+                            <Printer className="w-4 h-4" aria-hidden="true" />
+                          </button>
                         </div>
                       </td>
                     </tr>

@@ -466,7 +466,7 @@ async def get_estadisticas(
         select(Periodo.estado, func.count(Periodo.id))
         .group_by(Periodo.estado)
     )
-    periodos_por_estado = {estado.value: count for estado, count in result.all()}
+    periodos_por_estado = {estado: count for estado, count in result.all()}
 
     periodos_abiertos = periodos_por_estado.get("abierto", 0)
     periodos_procesando = periodos_por_estado.get("procesando", 0)
