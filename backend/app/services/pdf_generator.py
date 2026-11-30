@@ -8,6 +8,12 @@ from decimal import Decimal
 from pathlib import Path
 import os
 import sqlite3
+import hashlib
+import hmac
+import json
+import qrcode
+from io import BytesIO
+import base64
 
 # ReportLab (motor principal)
 from reportlab.lib.pagesizes import letter, A4
@@ -176,6 +182,36 @@ class PDFGenerator:
     def _formato_fecha(self, fecha: date) -> str:
         """Formatear fecha DD/MM/YYYY."""
         return fecha.strftime("%d/%m/%Y")
+
+    def _generar_verification_code(self, recibo, empleado, periodo) -> str:
+        """Generar código de verificación HMAC-SHA256 con SECRET_KEY (igual que HTML)."""
+        secret_key = settings.SECRET_KEY.get_secret_value() if hasattr(settings.SECRET_KEY, 'get_secret_value') else str(settings.SECRET_KEY)
+        verification_data = f"{recibo.id}-{recibo.empleado_id}-{recibo.periodo_id}-{recibo.neto_a_cobrar}-{recibo.creado_en}"
+        return hmac.new(
+            secret_key.encode(),
+            verification_data.encode(),
+            hashlib.sha256
+        ).hexdigest()[:16].upper()
+
+    def _generar_qr_base64(self, recibo, empleado, periodo, verification_code) -> str:
+        """Generar QR code en base64 con los datos requeridos."""
+        qr_data = {
+            "empleado": f"{empleado.nombres} {empleado.apellidos}",
+            "recibo_numero": recibo.id,
+            "quincena": periodo.nombre,
+            "fecha_emision": recibo.fecha_emision.strftime('%d/%m/%Y') if recibo.fecha_emision else 'N/A',
+            "verification_code": verification_code,
+            "hash": recibo.hash_contenido if recibo.hash_contenido else 'N/A'
+        }
+        qr_json = json.dumps(qr_data, separators=(',', ':'), ensure_ascii=False)
+        qr = qrcode.QRCode(version=None, box_size=6, border=4, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        qr.add_data(qr_json)
+        qr.make(fit=True)
+        qr_img = qr.make_image(fill_color="black", back_color="white")
+        
+        qr_buffer = BytesIO()
+        qr_img.save(qr_buffer, format='PNG')
+        return base64.b64encode(qr_buffer.getvalue()).decode()
 
     def _meses_espanol(self, mes: int) -> str:
         meses = [
@@ -385,6 +421,31 @@ class PDFGenerator:
         ]))
 
         story.append(tabla_datos)
+        story.append(Spacer(1, 8))
+
+        # ===== CÓDIGO DE VERIFICACIÓN Y QR =====
+        verification_code = self._generar_verification_code(recibo, empleado, periodo)
+        qr_base64 = self._generar_qr_base64(recibo, empleado, periodo, verification_code)
+        qr_img = Image(BytesIO(base64.b64decode(qr_base64)), width=30*mm, height=30*mm)
+
+        qr_verif_data = [
+            [
+                Paragraph("<b>CÓDIGO DE VERIFICACIÓN</b>", self.estilos['CampoLabel']),
+                Paragraph(f"<font face='Courier' size=9><b>{verification_code}</b></font>", self.estilos['CampoValor']),
+                qr_img,
+            ],
+        ]
+        qr_table = Table(qr_verif_data, colWidths=[50*mm, 50*mm, 40*mm])
+        qr_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (0, 0), 'LEFT'),
+            ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+            ('ALIGN', (2, 0), (2, 0), 'CENTER'),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LINEBELOW', (0, 0), (-1, -1), 1, self.color_azul_oscuro),
+        ]))
+        story.append(qr_table)
         story.append(Spacer(1, 8))
 
         # ===== TABLA DE DETALLES (ASIGNACIONES Y DEDUCCIONES) =====

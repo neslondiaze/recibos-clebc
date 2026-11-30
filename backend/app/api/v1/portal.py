@@ -3,10 +3,12 @@ Endpoints del Portal del Empleado - Solo EMPLEADO (y RRHH/ADMIN para ver otros).
 """
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from fastapi.responses import StreamingResponse, HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from datetime import date
+import io
 
 from app.core.database import get_db
 from app.api.v1.auth import get_current_user, require_roles
@@ -18,6 +20,7 @@ from app.models.periodo import Periodo
 from app.schemas.recibo import ReciboPortalResponse
 from app.schemas.empleado import EmpleadoResponse
 from app.services.auditoria import registrar_auditoria
+from app.services.recibos_service import ReciboService
 
 
 router = APIRouter()
@@ -184,6 +187,8 @@ async def get_mi_recibo(
     result = await db.execute(
         select(Recibo, Periodo).join(
             Periodo, Recibo.periodo_id == Periodo.id
+        ).options(
+            selectinload(Recibo.detalles).selectinload(Recibo.detalles.property.mapper.class_.concepto)
         ).where(
             Recibo.id == recibo_id,
             Recibo.empleado_id == empleado.id
@@ -215,6 +220,145 @@ async def get_mi_recibo(
         neto_a_cobrar=recibo.neto_a_cobrar,
         estado=recibo.estado,
         archivo_pdf_path=recibo.archivo_pdf_path
+    )
+
+
+@router.get("/mis-recibos/{recibo_id}/html", response_class=HTMLResponse)
+@limiter.limit("30/minute")
+async def ver_mi_recibo_html(
+    request: Request,
+    recibo_id: int,
+    current_user: Usuario = Depends(require_roles(RolUsuario.EMPLEADO, RolUsuario.RRHH, RolUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db)
+):
+    """Ver recibo propio en formato HTML para impresión.
+    
+    Rate limit: 30 requests/minute per IP
+    Roles: EMPLEADO, RRHH, ADMIN
+    """
+    # Buscar empleado vinculado
+    result = await db.execute(
+        select(Empleado).where(Empleado.usuario_id == current_user.id)
+    )
+    empleado = result.scalar_one_or_none()
+
+    if not empleado and current_user.rol in [RolUsuario.RRHH, RolUsuario.ADMIN] and current_user.cedula:
+        result = await db.execute(
+            select(Empleado).where(Empleado.cedula == current_user.cedula)
+        )
+        empleado = result.scalar_one_or_none()
+
+    if not empleado:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se encontró empleado vinculado a este usuario"
+        )
+
+    result = await db.execute(
+        select(Recibo, Periodo).join(
+            Periodo, Recibo.periodo_id == Periodo.id
+        ).options(
+            selectinload(Recibo.detalles).selectinload(Recibo.detalles.property.mapper.class_.concepto)
+        ).where(
+            Recibo.id == recibo_id,
+            Recibo.empleado_id == empleado.id
+        )
+    )
+    row = result.first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Recibo no encontrado"
+        )
+
+    recibo, periodo = row
+
+    await registrar_auditoria(
+        db=db,
+        usuario_id=current_user.id,
+        accion="PORTAL_VIEW_RECIBO_HTML",
+        entidad="recibos",
+        entidad_id=recibo.id,
+        request=request
+    )
+
+    # Importar la función de generación de HTML
+    from app.api.v1.recibos import generar_html_recibo
+    html_content = generar_html_recibo(recibo)
+    
+    return HTMLResponse(content=html_content)
+
+
+@router.get("/mis-recibos/{recibo_id}/pdf")
+@limiter.limit("30/minute")
+async def descargar_mi_recibo_pdf(
+    request: Request,
+    recibo_id: int,
+    current_user: Usuario = Depends(require_roles(RolUsuario.EMPLEADO, RolUsuario.RRHH, RolUsuario.ADMIN)),
+    db: AsyncSession = Depends(get_db)
+):
+    """Descargar recibo propio en formato PDF.
+    
+    Rate limit: 30 requests/minute per IP
+    Roles: EMPLEADO, RRHH, ADMIN
+    """
+    # Buscar empleado vinculado
+    result = await db.execute(
+        select(Empleado).where(Empleado.usuario_id == current_user.id)
+    )
+    empleado = result.scalar_one_or_none()
+
+    if not empleado and current_user.rol in [RolUsuario.RRHH, RolUsuario.ADMIN] and current_user.cedula:
+        result = await db.execute(
+            select(Empleado).where(Empleado.cedula == current_user.cedula)
+        )
+        empleado = result.scalar_one_or_none()
+
+    if not empleado:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se encontró empleado vinculado a este usuario"
+        )
+
+    result = await db.execute(
+        select(Recibo, Periodo).join(
+            Periodo, Recibo.periodo_id == Periodo.id
+        ).options(
+            selectinload(Recibo.detalles).selectinload(Recibo.detalles.property.mapper.class_.concepto)
+        ).where(
+            Recibo.id == recibo_id,
+            Recibo.empleado_id == empleado.id
+        )
+    )
+    row = result.first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Recibo no encontrado"
+        )
+
+    recibo, periodo = row
+
+    await registrar_auditoria(
+        db=db,
+        usuario_id=current_user.id,
+        accion="PORTAL_DOWNLOAD_PDF",
+        entidad="recibos",
+        entidad_id=recibo.id,
+        request=request
+    )
+
+    # Usar servicio unificado para obtener PDF bytes
+    from app.services.recibos_service import ReciboService
+    service = ReciboService(db)
+    pdf_bytes = await service.obtener_pdf_bytes(recibo_id)
+
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=recibo_{recibo.empleado.cedula}_{recibo.id}.pdf"}
     )
 
 

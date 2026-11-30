@@ -49,8 +49,9 @@ export default function Portal() {
         setActiveDropdown(null)
       }
     }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    // Usar 'click' en lugar de 'mousedown' para que los onClick de los botones se ejecuten antes
+    document.addEventListener('click', handleClickOutside)
+    return () => document.removeEventListener('click', handleClickOutside)
   }, [])
 
   useEffect(() => {
@@ -262,8 +263,7 @@ export default function Portal() {
                               role="menu"
                               aria-label={`Acciones para ${r.periodo_nombre}`}
                             >
-                              {r.archivo_pdf_path && (
-                                <>
+                              <>
                                   <button
                                     onClick={() => downloadPdf(r.id, r.periodo_nombre)}
                                     className="dropdown-item"
@@ -289,15 +289,6 @@ export default function Portal() {
                                     Imprimir
                                   </button>
                                 </>
-                              )}
-                              {!r.archivo_pdf_path && (
-                                <div className="dropdown-item text-clebc-text-secondary cursor-default">
-                                  <span className="flex items-center gap-2">
-                                    <FileText className="w-4 h-4 opacity-50" aria-hidden="true" />
-                                    PDF no disponible
-                                  </span>
-                                </div>
-                              )}
                             </div>
                           )}
                         </div>

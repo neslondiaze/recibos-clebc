@@ -462,29 +462,43 @@ class ReciboService:
     # ==================== PDF ====================
 
     async def generar_pdf_individual(self, recibo_id: int) -> str:
-        """Generar/regenerar PDF de un recibo específico."""
+        """Generar/regenerar PDF de un recibo específico. Retorna la ruta del archivo."""
+        pdf_path = await self._generar_o_obtener_pdf_path(recibo_id)
+        return pdf_path
+
+    async def obtener_pdf_bytes(self, recibo_id: int) -> bytes:
+        """Obtener bytes del PDF (genera si no existe). Para descarga directa."""
+        pdf_path = await self._generar_o_obtener_pdf_path(recibo_id)
+        with open(pdf_path, "rb") as f:
+            return f.read()
+
+    async def _generar_o_obtener_pdf_path(self, recibo_id: int) -> str:
+        """Lógica unificada: obtener ruta PDF, generando si no existe."""
         recibo = await self.obtener_por_id(recibo_id)
         if not recibo:
             raise ValueError("Recibo no encontrado")
 
-        # Reconstruir detalles para PDF
-        detalles = [
-            {
-                "concepto_codigo": d.concepto.codigo if d.concepto else "DESC",
-                "concepto_nombre": d.concepto.nombre if d.concepto else "Desconocido",
-                "concepto_tipo": d.concepto.tipo.value if d.concepto else "ASIGNACION",
-                "valor": d.valor,
-                "orden": d.orden,
-            }
-            for d in recibo.detalles
-        ]
+        if not recibo.archivo_pdf_path:
+            # Reconstruir detalles para PDF
+            detalles = [
+                {
+                    "concepto_codigo": d.concepto.codigo if d.concepto else "DESC",
+                    "concepto_nombre": d.concepto.nombre if d.concepto else "Desconocido",
+                    "concepto_tipo": d.concepto.tipo.value if d.concepto else "ASIGNACION",
+                    "valor": d.valor,
+                    "orden": d.orden,
+                }
+                for d in recibo.detalles
+            ]
 
-        pdf_path = await self.pdf_generator.generar_recibo_pdf(
-            recibo, recibo.empleado, recibo.periodo, detalles
-        )
+            pdf_path = await self.pdf_generator.generar_recibo_pdf(
+                recibo, recibo.empleado, recibo.periodo, detalles
+            )
 
-        recibo.archivo_pdf_path = pdf_path
-        await self.db.commit()
+            recibo.archivo_pdf_path = pdf_path
+            await self.db.commit()
+        else:
+            pdf_path = recibo.archivo_pdf_path
 
         return pdf_path
 

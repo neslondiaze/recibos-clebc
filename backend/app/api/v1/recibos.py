@@ -239,46 +239,23 @@ async def descargar_recibo_pdf(
     Rate limit: 30 requests/minute per IP
     Roles: ADMIN, RRHH
     """
-    result = await db.execute(
-        select(Recibo).options(
-            selectinload(Recibo.empleado),
-            selectinload(Recibo.periodo),
-            selectinload(Recibo.detalles).selectinload(Recibo.detalles.property.mapper.class_.concepto)
-        ).where(Recibo.id == recibo_id)
-    )
-    recibo = result.scalar_one_or_none()
-
+    service = ReciboService(db)
+    
+    # Verificar que el recibo existe y el usuario tiene acceso
+    recibo = await service.obtener_por_id(recibo_id)
     if not recibo:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Recibo no encontrado"
         )
-
-    if not recibo.archivo_pdf_path:
-        # Generar PDF si no existe
-        from app.services.pdf_generator import PDFGenerator
-        pdf_generator = PDFGenerator()
-        pdf_path = await pdf_generator.generar_recibo_pdf(
-            recibo, 
-            recibo.empleado, 
-            recibo.periodo, 
-            [
-                {
-                    "concepto_nombre": d.concepto.nombre if d.concepto else "N/A",
-                    "concepto_tipo": d.concepto.tipo.value if d.concepto else "ASIGNACION",
-                    "valor": float(d.valor)
-                }
-                for d in recibo.detalles
-            ]
-        )
-        # Leer el archivo generado
-        with open(pdf_path, "rb") as f:
-            pdf_bytes = f.read()
+    
+    pdf_bytes = await service.obtener_pdf_bytes(recibo_id)
+    
     return StreamingResponse(
-            io.BytesIO(pdf_bytes),
-            media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename=recibo_{recibo.empleado.cedula}_{recibo.id}.pdf"}
-        )
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=recibo_{recibo.empleado.cedula}_{recibo.id}.pdf"}
+    )
 
 @router.get("/verificar/{verification_code}")
 @limiter.limit("30/minute")
@@ -406,6 +383,9 @@ def generar_html_recibo(recibo: Recibo) -> str:
     def h(text: str) -> str:
         return html.escape(str(text), quote=True)
     
+    # Obtener logo en base64
+    logo_b64 = _get_logo_base64()
+    
     # Generar código de verificación/autenticación con HMAC-SHA256
     secret_key = settings.SECRET_KEY.get_secret_value() if hasattr(settings.SECRET_KEY, 'get_secret_value') else str(settings.SECRET_KEY)
     verification_data = f"{recibo.id}-{recibo.empleado_id}-{recibo.periodo_id}-{recibo.neto_a_cobrar}-{recibo.creado_en}"
@@ -425,12 +405,36 @@ def generar_html_recibo(recibo: Recibo) -> str:
         "hash": recibo.hash_contenido if recibo.hash_contenido else 'N/A'
     }
     
+    # Generar QR code
+    qr_json = json.dumps(qr_data, separators=(',', ':'), ensure_ascii=False)
+    qr = qrcode.QRCode(version=None, box_size=6, border=4, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(qr_json)
+    qr.make(fit=True)
+    qr_img = qr.make_image(fill_color="black", back_color="white")
+    
+    # Convertir QR a base64
+    qr_buffer = BytesIO()
+    qr_img.save(qr_buffer, format='PNG')
+    qr_base64 = base64.b64encode(qr_buffer.getvalue()).decode()
+    
     # CSP nonce para scripts inline (si los hay)
     import secrets
     csp_nonce = secrets.token_urlsafe(16)
     
+    # Escapar todos los valores para HTML
+    institucion_escaped = h("CONSEJO LEGISLATIVO DEL ESTADO BOLIVARIANO DE COJEDES")
+    verification_code_escaped = h(verification_code)
+    periodo_nombre_escaped = h(periodo.nombre if periodo else "N/A")
+    empleado_nombre = h(empleado.nombre_completo if empleado else "N/A")
+    empleado_cedula = h(empleado.cedula if empleado else "N/A")
+    cargo_escaped = h(empleado.cargo if empleado and empleado.cargo else "N/A")
+    tipo_nomina_escaped = h(empleado.tipo_nomina if empleado else "N/A")
+    fecha_ingreso_escaped = h(empleado.fecha_ingreso.strftime('%d/%m/%Y') if empleado and empleado.fecha_ingreso else "N/A")
+    fecha_emision = h(recibo.fecha_emision.strftime('%d/%m/%Y') if recibo.fecha_emision else 'N/A')
+    hash_completo_escaped = h(recibo.hash_contenido if recibo.hash_contenido else 'N/A')
+    
     # HTML con CSP, sin onerror inline, valores escapados
-    html = f"""<!DOCTYPE html>
+    html_content = f"""<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
@@ -545,14 +549,14 @@ def generar_html_recibo(recibo: Recibo) -> str:
     # Agregar filas de asignaciones
     for d in asignaciones:
         concepto_nombre = h(d.concepto.nombre if d.concepto else 'N/A')
-        html += f"""
+        html_content += f"""
             <tr class="asignacion">
                 <td>{concepto_nombre}</td>
                 <td style="text-align: right;">{d.valor:,.2f}</td>
             </tr>
         """
     
-    html += f"""
+    html_content += f"""
                 </tbody>
             </table>
             
@@ -575,14 +579,14 @@ def generar_html_recibo(recibo: Recibo) -> str:
     # Agregar filas de deducciones
     for d in deducciones:
         concepto_nombre = h(d.concepto.nombre if d.concepto else 'N/A')
-        html += f"""
+        html_content += f"""
             <tr class="deduccion">
                 <td>{concepto_nombre}</td>
                 <td style="text-align: right;">{d.valor:,.2f}</td>
             </tr>
         """
     
-    html += f"""
+    html_content += f"""
                 </tbody>
             </table>
             
@@ -616,7 +620,7 @@ def generar_html_recibo(recibo: Recibo) -> str:
     </html>
     """
     
-    return html
+    return html_content
 
 
 def _get_logo_base64() -> str:
