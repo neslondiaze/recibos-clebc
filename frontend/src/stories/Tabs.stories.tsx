@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { useState } from 'react';
+import React, { useState } from 'react';
 
 const meta: Meta = {
   title: 'UI/Tabs',
@@ -16,24 +16,32 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-const TabButton = ({ active, children, onClick, disabled }: {
+const TabButton = ({ active, children, onClick, disabled, role, 'aria-selected': ariaSelected, 'aria-controls': ariaControls, id }: {
   active?: boolean;
   children: React.ReactNode;
   onClick?: () => void;
   disabled?: boolean;
+  role?: string;
+  'aria-selected'?: boolean;
+  'aria-controls'?: string;
+  id?: string;
 }) => (
   <button
     type="button"
     onClick={onClick}
     disabled={disabled}
+    role={role}
+    aria-selected={ariaSelected}
+    aria-controls={ariaControls}
+    id={id}
     className={`px-4 py-2.5 text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-clebc-primary focus:ring-offset-2 ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${active ? 'text-clebc-primary border-b-2 border-clebc-primary' : 'text-clebc-text-secondary hover:text-clebc-text hover:border-clebc-secondary-light'} border-b-2 border-transparent`}
   >
     {children}
   </button>
 );
 
-const TabPanel = ({ children, active }: { children: React.ReactNode; active: boolean }) => (
-  <div role="tabpanel" hidden={!active} className={active ? '' : 'hidden'}>
+const TabPanel = ({ children, active, id, role, 'aria-labelledby': ariaLabelledby }: { children: React.ReactNode; active: boolean; id?: string; role?: string; 'aria-labelledby'?: string }) => (
+  <div role={role || "tabpanel"} hidden={!active} className={active ? '' : 'hidden'} id={id} aria-labelledby={ariaLabelledby}>
     {children}
   </div>
 );
@@ -133,7 +141,7 @@ export const WithDisabled: Story = {
       <div><p className="text-clebc-text-secondary">Contenido no disponible</p></div>
     </TabsComponent>
   ),
-});
+};
 
 // Employee tabs example
 export const EmployeeTabs: Story = {

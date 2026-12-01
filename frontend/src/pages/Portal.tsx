@@ -1,6 +1,5 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { api, portalApi, type PortalRecibosParams } from '../services/api'
-import { Calendar } from 'lucide-react'
 import { FileText, Loader2, Download, Eye, ChevronLeft, ChevronRight, Printer, CheckCircle, Clock, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { clsx } from 'clsx'

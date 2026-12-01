@@ -1,8 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type EmpleadoList, type EmpleadosListParams } from '../services/api'
-import { Plus, Search, Edit, Trash2, Eye, Loader2, ChevronLeft, ChevronRight, Upload, FileText, AlertCircle, CheckCircle } from 'lucide-react'
-import { clsx } from 'clsx'
+import { Plus, Search, Edit, Trash2, Eye, Loader2, ChevronLeft, ChevronRight, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 export default function Empleados() {

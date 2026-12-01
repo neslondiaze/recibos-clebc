@@ -326,6 +326,7 @@ export interface PeriodoResponse {
   fecha_inicio: string
   fecha_fin: string
   fecha_procesamiento: string | null
+  estado: string
   creado_en: string
   nombre: string
   periodo_key: string

@@ -161,7 +161,7 @@ export const Large: Story = {
       <span className="badge badge-error text-sm px-3 py-1">Grande</span>
     </div>
   ),
-});
+};
 
 // Status examples
 export const StatusExamples: Story = {

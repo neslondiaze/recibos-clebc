@@ -1,25 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '../services/api'
-import { Eye, FileText, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { clsx } from 'clsx'
 import { formatFecha, formatCurrency } from '@/utils/formatters'
 import toast from 'react-hot-toast'
-
-interface ReciboRow {
-  id: number
-  periodo: string
-  fecha_emision: string
-  neto_a_cobrar: number
-  estado: string
-  archivo_pdf_path: string | null
-}
 
 export default function EmpleadoRecibos() {
   const { id } = useParams<{ id: string }>()
   const [recibos, setRecibos] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [empleadoNombre, setEmpleadoNombre] = useState('')
 
   useEffect(() => {
     const loadRecibos = async () => {

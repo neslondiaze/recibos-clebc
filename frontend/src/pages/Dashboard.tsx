@@ -142,15 +142,6 @@ interface MesCargado {
   estado: string
 }
 
-interface PeriodosMesesResponse {
-  meses_cargados: MesCargado[]
-}
-
-const MESES = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-]
-
 const TIPO_EMPLEADO_LABELS: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
   FIJO: { label: 'Empleados', icon: <Users className="w-4 h-4" />, color: 'text-blue-600' },
   CONTRATADO: { label: 'Contratados', icon: <BriefcaseBusiness className="w-4 h-4" />, color: 'text-green-600' },
@@ -205,7 +196,7 @@ export default function Dashboard() {
         })
 
         setTrabajadoresBreakdown(breakdownRes.data)
-        setUltimaCarga(ultimaCargaRes.data)
+        setUltimaCarga(ultimaCargaRes?.data || null)
         setMesesCargados(mesesRes.data.meses_cargados || [])
         
       } catch (error) {
@@ -228,9 +219,6 @@ export default function Dashboard() {
 
   const isRRHH = user?.rol === 'admin' || user?.rol === 'rrhh'
   const isEmpleado = user?.rol === 'empleado'
-
-  // Calcular total del breakdown
-  const totalBreakdown = trabajadoresBreakdown?.total || 0
 
   return (
     <div className="main-content">

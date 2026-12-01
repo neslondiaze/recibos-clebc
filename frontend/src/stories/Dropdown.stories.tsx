@@ -19,7 +19,7 @@ type Story = StoryObj;
 
 const DropdownMenu = ({ trigger, items, align = 'right' }: {
   trigger: React.ReactNode;
-  items: { label: string; icon?: React.ReactNode; onClick?: () => void; danger?: boolean; disabled?: boolean; divider?: boolean }[];
+  items: { label?: string; icon?: React.ReactNode; onClick?: () => void; danger?: boolean; disabled?: boolean; divider?: boolean }[];
   align?: 'left' | 'right';
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -190,7 +190,7 @@ export const WithDisabled: Story = {
       ]}
     />
   ),
-});
+};
 
 // Left aligned
 export const LeftAligned: Story = {
@@ -205,7 +205,7 @@ export const LeftAligned: Story = {
       ]}
     />
   ),
-);
+};
 
 // In table row context
 export const InTableRow: Story = {

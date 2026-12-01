@@ -13,7 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
-  Bell,
 } from 'lucide-react'
 import { useState } from 'react'
 import { clsx } from 'clsx'

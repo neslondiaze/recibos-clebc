@@ -36,12 +36,6 @@ const Pagination = ({
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) => {
-  const sizeClasses = {
-    sm: 'px-2.5 py-1.5 text-xs',
-    md: 'px-3 py-1.5 text-sm',
-    lg: 'px-4 py-2 text-base',
-  };
-
   const buttonSizeClasses = {
     sm: 'h-7 w-7',
     md: 'h-9 w-9',

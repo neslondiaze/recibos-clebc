@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type PeriodoResponse } from '../services/api'
-import { Plus, Loader2, Calendar, Edit, XCircle, Clock } from 'lucide-react'
+import { Loader2, Edit } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -86,7 +86,10 @@ export default function Periodos() {
       })
       setShowModal(true)
     } else {
-      toast.warning('Los períodos se generan automáticamente al cargar recibos. No es necesario crearlos manualmente.')
+      toast('Los períodos se generan automáticamente al cargar recibos. No es necesario crearlos manualmente.', {
+        icon: '⚠️',
+        style: { background: '#fef3c7', color: '#92400e' },
+      })
     }
   }
 
