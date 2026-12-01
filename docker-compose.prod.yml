@@ -135,7 +135,7 @@ services:
       target: production
     container_name: recibos-frontend
     environment:
-      - VITE_API_URL=https://${DOMAIN:-recibos.clebc.gob.ve}
+      - VITE_API_URL=https://${DOMAIN:-recibospagosclebc.lat}
     depends_on:
       - backend
     networks:
@@ -304,8 +304,8 @@ services:
       - certbot_www:/var/www/certbot
       - ./docker/nginx/certbot-renew.sh:/usr/local/bin/certbot-renew.sh:ro
     environment:
-      - DOMAIN=${DOMAIN:-recibos.clebc.gob.ve}
-      - CERTBOT_EMAIL=${CERTBOT_EMAIL:-admin@recibos.clebc.gob.ve}
+      - DOMAIN=${DOMAIN:-recibospagosclebc.lat}
+      - CERTBOT_EMAIL=${CERTBOT_EMAIL:-admin@recibospagosclebc.lat}
     networks:
       - recibos-network
     deploy:
@@ -344,11 +344,11 @@ services:
       certonly
       --webroot
       --webroot-path=/var/www/certbot
-      --email ${CERTBOT_EMAIL:-admin@recibos.clebc.gob.ve}
+      --email ${CERTBOT_EMAIL:-admin@recibospagosclebc.lat}
       --agree-tos
       --no-eff-email
       --force-renewal
-      -d ${DOMAIN:-recibos.clebc.gob.ve}
+      -d ${DOMAIN:-recibospagosclebc.lat}
       --non-interactive
 
 volumes:

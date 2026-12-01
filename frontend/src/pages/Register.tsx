@@ -103,7 +103,7 @@ export default function Register() {
                   type="email"
                   id="email"
                   className={clsx('input', errors.email && 'input-error')}
-                  placeholder="usuario@clebc.gob.ve"
+                  placeholder="usuario@recibospagosclebc.lat"
                   autoComplete="email"
                   required
                 />

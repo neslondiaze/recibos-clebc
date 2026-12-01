@@ -185,16 +185,16 @@ docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
 ./scripts/setup-ssl.sh
 
 # 5. Verificar despliegue
-curl -f https://tu-dominio.com/health
+curl -f https://recibospagosclebc.lat/health
 # Debe responder: healthy
 ```
 
 ### Accesos de Monitoreo
 | Servicio | URL | Credenciales |
 |----------|-----|--------------|
-| **Grafana** | `https://tu-dominio.com:3000` | admin / `$GRAFANA_ADMIN_PASSWORD` |
-| **Prometheus** | `https://tu-dominio.com:9090` | (interno) |
-| **Alertmanager** | `https://tu-dominio.com:9093` | (interno) |
+| **Grafana** | `https://recibospagosclebc.lat:3000` | admin / `$GRAFANA_ADMIN_PASSWORD` |
+| **Prometheus** | `https://recibospagosclebc.lat:9090` | (interno) |
+| **Alertmanager** | `https://recibospagosclebc.lat:9093` | (interno) |
 
 ### Dashboards Incluidos
 - **Overview**: Estado general, request rate, latency, error rate, rate limit hits
@@ -223,7 +223,7 @@ cp .env.production.example .env.production
 docker compose -f docker-compose.prod.yml up -d
 
 # 4. Verificar
-curl -f https://tu-dominio.com/health
+curl -f https://recibospagosclebc.lat/health
 ```
 
 ## 🔒 Seguridad

@@ -2,7 +2,7 @@
 # ============================================
 # Script de Despliegue con Cloudflare Tunnel
 # Uso: ./deploy-cf-tunnel.sh <dominio> <email_cloudflare>
-# Ejemplo: ./deploy-cf-tunnel.sh recibos.tu-dominio.com neslondiaze@gmail.com
+# Ejemplo: ./deploy-cf-tunnel.sh recibospagosclebc.lat neslondiaze@gmail.com
 # ============================================
 
 set -euo pipefail
@@ -22,7 +22,7 @@ log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 # Verificar argumentos
 if [ $# -lt 2 ]; then
     log_error "Uso: $0 <dominio> <email_cloudflare>"
-    log_error "Ejemplo: $0 recibos.tu-dominio.com neslondiaze@gmail.com"
+    log_error "Ejemplo: $0 recibospagosclebc.lat neslondiaze@gmail.com"
     exit 1
 fi
 

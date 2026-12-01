@@ -58,7 +58,7 @@ docker compose -f docker-compose.prod.yml exec backend sqlite3 /data/recibos.db 
 docker compose -f docker-compose.prod.yml start backend
 
 # 5. Verificar health check
-curl https://recibos.clebc.gob.ve/health
+curl https://recibospagosclebc.lat/health
 ```
 
 ### 3.2 Escenario B: Pérdida Total del Servidor (RTO: 4h, RPO: 24h)
@@ -88,8 +88,8 @@ aws s3 cp s3://tu-bucket/recibos-clebc/backups/backup_LATEST.sql.gz ./backups/
 docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
 
 # 7. Verificar todos los health checks
-curl https://recibos.clebc.gob.ve/health
-curl https://recibos.clebc.gob.ve/api/v1/health
+curl https://recibospagosclebc.lat/health
+curl https://recibospagosclebc.lat/api/v1/health
 ```
 
 ### 3.3 Escenario C: Compromiso de Seguridad / Ransomware (RTO: 2h, RPO: 1h)
@@ -131,7 +131,7 @@ curl https://recibos.clebc.gob.ve/api/v1/health
 
 # DNS incorrecto:
 # Verificar registros A/CNAME en proveedor DNS
-# Verificar propagación: dig recibos.clebc.gob.ve
+# Verificar propagación: dig recibospagosclebc.lat
 
 # Nginx caído:
 docker compose -f docker-compose.prod.yml restart nginx
@@ -259,13 +259,13 @@ docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f [servicio]
 
 # Verificar salud
-curl -f https://recibos.clebc.gob.ve/health
+curl -f https://recibospagosclebc.lat/health
 
 # Backup manual
 docker compose -f docker-compose.prod.yml exec backup /backup.sh
 
 # Ver certificados
-openssl x509 -in docker/nginx/ssl/live/recibos.clebc.gob.ve/fullchain.pem -text -noout
+openssl x509 -in docker/nginx/ssl/live/recibospagosclebc.lat/fullchain.pem -text -noout
 ```
 
 ---

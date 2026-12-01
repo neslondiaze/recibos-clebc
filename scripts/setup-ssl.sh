@@ -26,8 +26,8 @@ else
     exit 1
 fi
 
-DOMAIN="${DOMAIN:-recibos.clebc.gob.ve}"
-EMAIL="${CERTBOT_EMAIL:-admin@recibos.clebc.gob.ve}"
+DOMAIN="${DOMAIN:-recibospagosclebc.lat}"
+EMAIL="${CERTBOT_EMAIL:-admin@recibospagosclebc.lat}"
 STAGING="${CERTBOT_STAGING:-false}"
 
 log "============================================"

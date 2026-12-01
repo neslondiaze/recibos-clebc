@@ -2,7 +2,7 @@
 # ============================================
 # Script de Despliegue Automatizado - Recibos CLEBC
 # Uso: ./deploy.sh [dominio] [email_letsencrypt]
-# Ejemplo: ./deploy.sh recibos.clebc.gob.ve admin@clebc.gob.ve
+# Ejemplo: ./deploy.sh recibospagosclebc.lat admin@clebc.gob.ve
 # ============================================
 
 set -euo pipefail
@@ -23,7 +23,7 @@ log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 # Verificar argumentos
 if [ $# -lt 1 ]; then
     log_error "Uso: $0 <dominio> [email_letsencrypt]"
-    log_error "Ejemplo: $0 recibos.clebc.gob.ve admin@clebc.gob.ve"
+    log_error "Ejemplo: $0 recibospagosclebc.lat admin@clebc.gob.ve"
     exit 1
 fi
 

@@ -16,7 +16,7 @@ services:
       - ACCESS_TOKEN_EXPIRE_MINUTES=15
       - REFRESH_TOKEN_EXPIRE_DAYS=7
       - ENVIRONMENT=production
-      - CORS_ORIGINS=https://${DOMAIN:-recibos.clebc.gob.ve}
+      - CORS_ORIGINS=https://${DOMAIN:-recibospagosclebc.lat}
     volumes:
       - ./backend:/app
       - ./assets:/app/assets
