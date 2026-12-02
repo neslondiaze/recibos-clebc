@@ -1,0 +1,55 @@
+# ============================================
+# Override de DESARROLLO - Recibos CLEBC
+# T-01 (2026-12-02) - Alfredo / DevOps
+# --------------------------------------------
+# Se aplica automáticamente sobre docker-compose.yml
+# cuando se ejecuta `docker compose up` desde este directorio.
+# NO usar en producción (prod usa docker-compose.prod.yml).
+#
+# Objetivo:
+#  - Backend FastAPI con hot-reload accesible desde la red local (AL-01).
+#  - Frontend Vite dev server (stage `development`) con HMR accesible desde LAN.
+#  - Puertos publicados en 0.0.0.0 (todas las interfaces, incl. 192.168.99.2).
+#  - CORS y VITE_API_URL ajustados para dominios .local de red local (AL-02).
+#  - Volumen de datos `db_data` se hereda del compose base (no se toca).
+# ============================================
+
+services:
+  backend:
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000,https://www.recibospagoclebc.local,https://recibospagoclebc.local,http://www.recibospagoclebc.local,http://recibospagoclebc.local
+    # Accesible desde la red local (0.0.0.0 incluye 127.0.0.1 y 192.168.99.x)
+    ports:
+      - "0.0.0.0:8000:8000"
+    # Hot-reload en desarrollo; un solo worker para recarga limpia
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--workers", "1"]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      target: development
+    # Accesible desde la red local (0.0.0.0 incluye 127.0.0.1 y 192.168.99.x)
+    ports:
+      - "0.0.0.0:5173:5173"
+    environment:
+      # Vacío => el frontend usa paths relativos (/api/v1) y las peticiones van
+      # al host que sirve la página (nginx local), sin depender de localhost del cliente.
+      - VITE_API_URL=
+    volumes:
+      # Código fuente en vivo para HMR
+      - ./frontend:/app
+      # node_modules dentro de volumen nombrado (evita colisión con host)
+      - frontend_node_modules:/app/node_modules
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  frontend_node_modules:
+    driver: local
