@@ -30,6 +30,7 @@ async def list_periodos(
     page: int = Query(1, ge=1),
     page_size: int = Query(100, ge=1, le=100),
     anio: Optional[int] = Query(None, ge=2020, le=2050),
+    estado: Optional[str] = Query(None, description="Filtrar por estado: abierto, cerrado, procesando, pagado"),
     current_user: Usuario = Depends(require_roles(RolUsuario.ADMIN, RolUsuario.RRHH)),
     db: AsyncSession = Depends(get_db)
 ):
@@ -43,6 +44,8 @@ async def list_periodos(
     # Filtros
     if anio:
         query = query.where(Periodo.anio == anio)
+    if estado:
+        query = query.where(Periodo.estado == estado)
 
     # Orden y paginación
     query = query.order_by(Periodo.anio.desc(), Periodo.mes.desc(), Periodo.quincena.desc())

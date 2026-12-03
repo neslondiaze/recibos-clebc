@@ -9,8 +9,10 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from datetime import datetime, date
 import json
-
 import os
+import uuid
+from pathlib import Path
+
 from app.core.database import get_db
 from app.api.v1.auth import get_current_user, require_roles
 from app.core.rate_limit import limiter
@@ -34,6 +36,121 @@ from app.services.recibos_parser import (
     parsear_recibos_xlsx,
     DatosMaestroEmpleado,
 )
+
+
+# Configuración de validación de archivos
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10MB
+ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".pdf"}
+ALLOWED_CONTENT_TYPES = {
+    "text/csv",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/pdf",
+}
+
+# Mapeo extensión -> tipo_archivo
+EXTENSION_TO_TIPO = {
+    ".csv": "CSV",
+    ".xlsx": "XLSX",
+    ".xls": "XLSX",
+    ".pdf": "PDF",
+}
+
+# Mapeo content_type -> tipo_archivo
+CONTENT_TYPE_TO_TIPO = {
+    "text/csv": "CSV",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "XLSX",
+    "application/pdf": "PDF",
+}
+
+
+def _sanitize_filename(filename: str) -> str:
+    """
+    Sanitizar nombre de archivo para prevenir path traversal.
+    Retorna solo el basename seguro.
+    """
+    if not filename:
+        return "archivo_sin_nombre"
+    
+    # Obtener solo el nombre base (sin directorios)
+    basename = Path(filename).name
+    
+    # Remover caracteres peligrosos
+    basename = basename.replace("..", "").replace("/", "").replace("\\", "")
+    
+    # Si quedó vacío, usar nombre por defecto
+    if not basename or basename.strip() == "":
+        return "archivo_sin_nombre"
+    
+    return basename
+
+
+def _validar_archivo(archivo: UploadFile) -> tuple[str, str]:
+    """
+    Validar archivo subido: tamaño, content-type, extensión.
+    Retorna (tipo_archivo, filename_sanitizado).
+    Lanza HTTPException si falla alguna validación.
+    """
+    # Validar que hay filename
+    if not archivo.filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Nombre de archivo requerido"
+        )
+    
+    # Sanitizar filename
+    filename_sanitizado = _sanitize_filename(archivo.filename)
+    
+    # Validar extensión
+    ext = Path(filename_sanitizado).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Extensión no permitida: '{ext}'. Permitidas: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
+        )
+    
+    # Validar content-type
+    content_type = archivo.content_type or ""
+    if content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Content-Type no permitido: '{content_type}'. Permitidos: {', '.join(sorted(ALLOWED_CONTENT_TYPES))}"
+        )
+    
+    # Validar que content-type coincide con extensión
+    tipo_por_ext = EXTENSION_TO_TIPO.get(ext)
+    tipo_por_content = CONTENT_TYPE_TO_TIPO.get(content_type)
+    if tipo_por_ext != tipo_por_content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Content-Type '{content_type}' no coincide con extensión '{ext}'"
+        )
+    
+    # Retornar tipo_archivo basado en la extensión (o content-type)
+    return tipo_por_ext, filename_sanitizado
+
+
+async def _leer_y_validar_tamaño(archivo: UploadFile) -> bytes:
+    """
+    Leer contenido del archivo y validar tamaño.
+    Retorna el contenido si pasa la validación.
+    """
+    contenido = await archivo.read()
+    
+    if len(contenido) > MAX_UPLOAD_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Archivo demasiado grande: {len(contenido)} bytes (máximo {MAX_UPLOAD_SIZE} bytes = 10MB)"
+        )
+    
+    return contenido
+
+
+def _get_upload_dir() -> Path:
+    """Obtener directorio de uploads, creándolo si no existe."""
+    base_dir = Path(__file__).resolve().parent.parent.parent.parent  # backend/
+    upload_dir = base_dir / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    return upload_dir
 
 
 router = APIRouter()
@@ -373,24 +490,11 @@ async def get_carga(
     )
 
 
-def _detectar_tipo_archivo(filename: str) -> str:
-    """Detectar tipo de archivo por extensión."""
-    if not filename:
-        return "CSV"
-    ext = filename.lower().split('.')[-1]
-    if ext in ['xlsx', 'xls']:
-        return "XLSX"
-    elif ext == 'pdf':
-        return "PDF"
-    return "CSV"
-
-
 @router.post("/upload", response_model=CargaMasivaResponse, status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/minute")
 async def upload_carga(
     request: Request,
     archivo: UploadFile = File(...),
-    tipo_archivo: str = Form(None),  # Auto-detectar si no se proporciona
     current_user: Usuario = Depends(require_roles(RolUsuario.ADMIN, RolUsuario.RRHH)),
     db: AsyncSession = Depends(get_db)
 ):
@@ -398,48 +502,46 @@ async def upload_carga(
     
     Rate limit: 10 requests/minute per IP
     Roles: ADMIN, RRHH
+    
+    Validaciones:
+    - Tamaño máximo: 10MB
+    - Extensiones permitidas: .csv, .xlsx, .pdf
+    - Content-Types permitidos: text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/pdf
+    - Content-Type debe coincidir con la extensión
+    - Filename sanitizado (previene path traversal)
     """
-    # Auto-detectar tipo de archivo si no se proporciona
-    if tipo_archivo is None:
-        tipo_archivo = _detectar_tipo_archivo(archivo.filename or "")
+    # Validar archivo (extensión, content-type, coincidencia)
+    tipo_archivo, filename_sanitizado = _validar_archivo(archivo)
     
-    # Validar tipo de archivo
-    if tipo_archivo not in ["CSV", "XLSX", "PDF"]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tipo de archivo no soportado. Use CSV, XLSX o PDF"
-        )
-
-    # Ruta donde guardar archivos subidos
-    upload_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'uploads')
-    os.makedirs(upload_dir, exist_ok=True)
+    # Leer y validar tamaño
+    contenido = await _leer_y_validar_tamaño(archivo)
     
-    # Guardar archivo físicamente
-    file_path = os.path.join(upload_dir, archivo.filename or "archivo_sin_nombre")
-    with open(file_path, "wb") as f:
-        contenido = await archivo.read()  # type: ignore
-        f.write(contenido)
-    
-    # Crear registro de carga
+    # Crear registro de carga PRIMERO para obtener ID
     carga = CargaMasiva(
-        archivo_original=archivo.filename or "archivo_sin_nombre",
+        archivo_original=filename_sanitizado,
         tipo_archivo=tipo_archivo,
         estado=EstadoCarga.PENDIENTE,
         subido_por=current_user.id,
-        # Almacenar path relativo para acceso posterior
-        # (se podría adicionar un campo en el modelo si es necesario)
     )
     db.add(carga)
     await db.commit()
     await db.refresh(carga)
-
+    
+    # Guardar archivo físicamente usando carga_id en el nombre (único y seguro)
+    ext = Path(filename_sanitizado).suffix.lower()
+    stored_filename = f"carga_{carga.id}{ext}"
+    upload_dir = _get_upload_dir()
+    file_path = upload_dir / stored_filename
+    with open(file_path, "wb") as f:
+        f.write(contenido)
+    
     await registrar_auditoria(
         db=db,
         usuario_id=current_user.id,
         accion="UPLOAD_CARGA_MASIVA",
         entidad="cargas_masivas",
         entidad_id=carga.id,
-        detalle={"archivo": archivo.filename, "tipo": tipo_archivo},
+        detalle={"archivo": filename_sanitizado, "tipo": tipo_archivo, "stored_as": stored_filename},
         request=request
     )
 
@@ -479,20 +581,21 @@ async def procesar_carga(
     await db.commit()
 
     # Procesar archivo .xlsx con el parser de recibos
-    # Ruta donde se guardan los archivos subidos
-    upload_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'uploads')
-    os.makedirs(upload_dir, exist_ok=True)
-    file_path = os.path.join(upload_dir, carga.archivo_original)
+    # El archivo se guardó como carga_{id}{ext}
+    ext = Path(carga.archivo_original).suffix.lower()
+    stored_filename = f"carga_{carga.id}{ext}"
+    upload_dir = _get_upload_dir()
+    file_path = upload_dir / stored_filename
 
     # Asegurar que el archivo existe en el directorio de uploads
-    if not os.path.exists(file_path):
-        # Copiar la plantilla RECIBOS.xlsx si no existe
-        template_path = '/app/assets/RECIBOS.xlsx'
-        if os.path.exists(template_path):
+    if not file_path.exists():
+        # Copiar la plantilla RECIBOS.xlsx si no existe (fallback para compatibilidad)
+        template_path = Path('/app/assets/RECIBOS.xlsx')
+        if template_path.exists():
             import shutil
             shutil.copy(template_path, file_path)
         else:
-            raise FileNotFoundError("Plantilla RECIBOS.xlsx no encontrada")
+            raise FileNotFoundError(f"Archivo de carga no encontrado: {stored_filename}")
 
     # Leer el archivo a procesar
     with open(file_path, "rb") as read_f:

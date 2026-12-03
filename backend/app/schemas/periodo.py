@@ -26,12 +26,14 @@ class PeriodoUpdate(BaseModel):
     fecha_inicio: Optional[date] = None
     fecha_fin: Optional[date] = None
     fecha_pago: Optional[date] = None
+    estado: Optional[str] = None
 
 
 class PeriodoResponse(PeriodoBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    estado: str
     fecha_procesamiento: Optional[date]
     creado_en: datetime
 

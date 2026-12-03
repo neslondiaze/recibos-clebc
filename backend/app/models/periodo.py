@@ -3,10 +3,18 @@ Modelo de Período - Quincenas de nómina.
 """
 from datetime import datetime, date
 from typing import Optional, List
-from sqlalchemy import String, DateTime, Date, ForeignKey, Index
+from enum import Enum
+from sqlalchemy import String, DateTime, Date, ForeignKey, Index, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+
+
+class EstadoPeriodo(str, Enum):
+    ABIERTO = "abierto"
+    CERRADO = "cerrado"
+    PROCESANDO = "procesando"
+    PAGADO = "pagado"
 
 
 class Periodo(Base):
@@ -20,7 +28,9 @@ class Periodo(Base):
     fecha_fin: Mapped[date] = mapped_column(Date, nullable=False)
     fecha_pago: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     fecha_procesamiento: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
-    estado: Mapped[str] = mapped_column(String(20), default="abierto", nullable=False)
+    estado: Mapped[EstadoPeriodo] = mapped_column(
+        SQLEnum(EstadoPeriodo), default=EstadoPeriodo.ABIERTO, nullable=False
+    )
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
     # Relaciones

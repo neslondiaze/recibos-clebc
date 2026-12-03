@@ -21,12 +21,15 @@ class TestPDFGenerator:
         """Datos mock para generar PDF de prueba."""
         class MockRecibo:
             id = 1
+            empleado_id = 1
+            periodo_id = 1
             fecha_emision = date.today()
             total_asignaciones = Decimal("1500.00")
             total_deducciones = Decimal("300.00")
             neto_a_cobrar = Decimal("1200.00")
             ajuste_centavos = Decimal("0.00")
             hash_contenido = "abc123def456789"
+            creado_en = date.today()
 
         class MockEmpleado:
             cedula = "12345678"
@@ -117,6 +120,49 @@ class TestPDFGenerator:
 class TestPDFGeneratorEstructura:
     """Tests de estructura del PDF generado."""
 
+    @pytest.fixture
+    def mock_data(self):
+        """Datos mock para generar PDF de prueba."""
+        class MockRecibo:
+            id = 1
+            empleado_id = 1
+            periodo_id = 1
+            fecha_emision = date.today()
+            total_asignaciones = Decimal("1500.00")
+            total_deducciones = Decimal("300.00")
+            neto_a_cobrar = Decimal("1200.00")
+            ajuste_centavos = Decimal("0.00")
+            hash_contenido = "abc123def456789"
+            creado_en = date.today()
+
+        class MockEmpleado:
+            cedula = "12345678"
+            nombres = "Juan Carlos"
+            apellidos = "Pérez González"
+            cargo = "Analista Administrativo"
+            departamento = "DIRECCIÓN DE TALENTO HUMANO"
+            tipo_nomina = "ADMINISTRATIVOS"
+            fecha_ingreso = date(2020, 1, 15)
+
+        class MockPeriodo:
+            anio = 2025
+            mes = 1
+            quincena = 1
+            @property
+            def nombre(self):
+                return "1ª Quincena Enero 2025"
+
+        detalles = [
+            {"concepto_nombre": "Sueldo Base", "concepto_tipo": "ASIGNACION", "valor": Decimal("1000.00")},
+            {"concepto_nombre": "Prima Profesionalización", "concepto_tipo": "ASIGNACION", "valor": Decimal("200.00")},
+            {"concepto_nombre": "Prima Antigüedad", "concepto_tipo": "ASIGNACION", "valor": Decimal("300.00")},
+            {"concepto_nombre": "Seguro Social (IVSS)", "concepto_tipo": "DEDUCCION", "valor": Decimal("120.00")},
+            {"concepto_nombre": "Faov", "concepto_tipo": "DEDUCCION", "valor": Decimal("80.00")},
+            {"concepto_nombre": "Fondo Jubilaciones", "concepto_tipo": "DEDUCCION", "valor": Decimal("100.00")},
+        ]
+
+        return MockRecibo(), MockEmpleado(), MockPeriodo(), detalles
+
     @pytest.mark.asyncio
     async def test_pdf_contiene_datos_empleado(self, generator, mock_data):
         """Verificar que el PDF contiene los datos esperados."""
@@ -149,12 +195,15 @@ class TestPDFGeneratorEstructura:
         """Verificar que maneja muchos conceptos."""
         class MockRecibo:
             id = 1
+            empleado_id = 1
+            periodo_id = 1
             fecha_emision = date.today()
             total_asignaciones = Decimal("5000.00")
             total_deducciones = Decimal("1000.00")
             neto_a_cobrar = Decimal("4000.00")
             ajuste_centavos = Decimal("0.00")
             hash_contenido = "hash123"
+            creado_en = date.today()
 
         class MockEmpleado:
             cedula = "11111111"

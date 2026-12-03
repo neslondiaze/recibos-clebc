@@ -4,7 +4,7 @@ Modelos de base de datos SQLAlchemy.
 from app.models.usuario import Usuario
 from app.models.empleado import Empleado
 from app.models.concepto import Concepto
-from app.models.periodo import Periodo
+from app.models.periodo import Periodo, EstadoPeriodo
 from app.models.recibo import Recibo, ReciboDetalle
 from app.models.carga import CargaMasiva
 from app.models.auditoria import AuditoriaLog
@@ -18,6 +18,7 @@ __all__ = [
     "Empleado",
     "Concepto",
     "Periodo",
+    "EstadoPeriodo",
     "Recibo",
     "ReciboDetalle",
     "CargaMasiva",
