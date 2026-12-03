@@ -1,0 +1,89 @@
+# ============================================================================
+# docker-compose.internal.yml - Entorno PRODUCCIÓN INTERNA (Red 192.168.99.0/24)
+# Rama: feature/entorno-local
+# Servidor objetivo: Ubuntu 26.04, IP 192.168.99.2
+# Acceso: SOLO desde red interna 192.168.99.0/24
+# ============================================================================
+
+services:
+  # Backend API - FastAPI (SQLite + healthcheck)
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    container_name: recibos-backend-internal
+    env_file:
+      - .env.internal
+    environment:
+      - DATABASE_URL=sqlite:////data/recibos.db
+      - SECRET_KEY=${SECRET_KEY}
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=15
+      - REFRESH_TOKEN_EXPIRE_DAYS=7
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - CORS_ORIGINS=https://192.168.99.2,https://recibos.local
+    volumes:
+      - ./backend:/app
+      - ./assets:/app/assets
+      - db_data:/data
+    expose:
+      - "8000"
+    networks:
+      - recibos-internal-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+    user: "0"
+    restart: unless-stopped
+
+  # Frontend - React + Vite + Nginx (Producción)
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      target: production
+    container_name: recibos-frontend-internal
+    env_file:
+      - .env.internal
+    expose:
+      - "5173"
+    depends_on:
+      - backend
+    networks:
+      - recibos-internal-network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy - Solo bind a 192.168.99.2 (NO 0.0.0.0)
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+      target: production
+    container_name: recibos-nginx-internal
+    # IMPORTANTE: Solo bind a IP interna 192.168.99.2 - NO a 0.0.0.0
+    ports:
+      - "192.168.99.2:80:80"
+      - "192.168.99.2:443:443"
+    volumes:
+      - ./docker/nginx/nginx.internal.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl/internal:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - recibos-internal-network
+    restart: unless-stopped
+
+volumes:
+  db_data:
+    driver: local
+
+networks:
+  recibos-internal-network:
+    driver: bridge
+    internal: false  # Permite salida a internet si necesario (apt, etc.)

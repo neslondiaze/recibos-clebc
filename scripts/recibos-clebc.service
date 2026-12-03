@@ -1,0 +1,62 @@
+# ============================================================================
+# Systemd Service - Recibos CLEBC Entorno Interno
+# Rama: feature/entorno-local
+# Instalar en: /etc/systemd/system/recibos-clebc.service
+# ============================================================================
+
+[Unit]
+Description=Recibos CLEBC - Entorno Interno Produccion (192.168.99.0/24)
+Documentation=https://github.com/diaz-tech/recibos-clebc
+Requires=docker.service network-online.target
+After=docker.service network-online.target
+Wants=network-online.target
+
+# Iniciar solo si la red está disponible
+ConditionPathExists=/home/nedp/Documentos/Desarrollo/recibos-clebc/docker-compose.internal.yml
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/home/nedp/Documentos/Desarrollo/recibos-clebc
+
+# Usuario que ejecuta docker (debe tener permisos docker)
+User=nedp
+Group=nedp
+
+# Variables de entorno
+Environment=COMPOSE_PROJECT_NAME=recibos-clebc-internal
+Environment=DOCKER_COMPOSE_FILE=docker-compose.internal.yml
+
+# Tiempo de espera generoso para pull/build/start
+TimeoutStartSec=300
+TimeoutStopSec=60
+
+# Iniciar: build + up
+ExecStartPre=/usr/bin/docker compose -f docker-compose.internal.yml config
+ExecStartPre=/usr/bin/docker compose -f docker-compose.internal.yml pull --ignore-pull-failures
+ExecStart=/usr/bin/docker compose -f docker-compose.internal.yml up -d --remove-orphans --wait
+
+# Detener: down (SIN -v para preservar volúmenes)
+ExecStop=/usr/bin/docker compose -f docker-compose.internal.yml down --remove-orphans
+
+# Reinicio automático en caso de fallo
+Restart=on-failure
+RestartSec=30
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=recibos-clebc
+
+# Seguridad - limitar capacidades
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/home/nedp/Documentos/Desarrollo/recibos-clebc
+ReadWritePaths=/var/lib/docker
+
+[Install]
+WantedBy=multi-user.target
