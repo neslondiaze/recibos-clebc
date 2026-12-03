@@ -1,0 +1,46 @@
+# ============================================================================
+# docker-compose.local.yml - Exposición en red local 192.168.99.2
+# Rama: feature/red-local-192-168-99-2  (DevOps - AL-01 / AL-05)
+#
+# Se usa junto con docker-compose.yml y docker-compose.override.yml
+# (este último se carga automáticamente):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml \
+#       -f docker-compose.local.yml up -d --build
+#
+# Añade el servicio nginx-local (puerto 80/443 en 0.0.0.0) con terminación SSL
+# autofirmada para los dominios .local de la red local.
+#
+# Nota de entorno offline: no hay acceso a Docker Hub ni imagen nginx disponible
+# localmente, por lo tanto nginx-local se construye desde
+# docker/nginx/Dockerfile.local (python:3.11-slim, disponible localmente) que
+# ejecuta docker/nginx/local-ssl-proxy.py, un proxy SSL-terminante equivalente
+# a docker/nginx/nginx-local.conf (configuración de nginx lista para cuando la
+# imagen nginx esté disponible). No se toca backend/app/ ni frontend/src/.
+#
+# NO confundir con docker-compose.prod.yml (producción real con Cloudflare).
+# ============================================================================
+
+services:
+  nginx-local:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile.local
+    container_name: recibos-nginx-local
+    # Publicado en todas las interfaces: accesible desde 192.168.99.2 y desde
+    # cualquier equipo de la red local. En el servidor real (192.168.99.2)
+    # puede restringirse a "192.168.99.2:80:80" y "192.168.99.2:443:443".
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      - ./ssl:/etc/nginx/ssl:ro
+    environment:
+      - SSL_CERT_PATH=/etc/nginx/ssl/certs/recibospagoclebc.local.crt
+      - SSL_KEY_PATH=/etc/nginx/ssl/private/recibospagoclebc.local.key
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - recibos-network
+    restart: unless-stopped

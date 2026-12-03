@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import selectinload
 
-from app.models.periodo import Periodo
+from app.models.periodo import Periodo, EstadoPeriodo
 from app.models.recibo import Recibo
 from app.models.empleado import Empleado
 from app.schemas.periodo import PeriodoCreate, PeriodoUpdate
@@ -183,6 +183,7 @@ class PeriodoService:
 
         cerrados = []
         for periodo in periodos_vencidos:
+            periodo.estado = EstadoPeriodo.CERRADO
             periodo.fecha_procesamiento = hoy
             cerrados.append(periodo)
 
@@ -252,29 +253,6 @@ class PeriodoService:
         result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
-    async def listar(
-        self,
-        page: int = 1,
-        page_size: int = 20,
-        anio: Optional[int] = None,
-    ) -> Tuple[List[Periodo], int]:
-        query = select(Periodo)
-        count_query = select(func.count(Periodo.id))
-
-        if anio:
-            query = query.where(Periodo.anio == anio)
-            count_query = count_query.where(Periodo.anio == anio)
-
-        total_result = await self.db.execute(count_query)
-        total = total_result.scalar_one()
-
-        query = query.order_by(Periodo.anio.desc(), Periodo.mes.desc(), Periodo.quincena.desc())
-        query = query.offset((page - 1) * page_size).limit(page_size)
-        result = await self.db.execute(query)
-        periodos = result.scalars().all()
-
-        return list(periodos), total
-
     async def actualizar(
         self,
         periodo_id: int,
@@ -315,6 +293,65 @@ class PeriodoService:
         await self.db.refresh(periodo)
         return periodo
 
+    async def cerrar_manual(
+        self,
+        periodo_id: int,
+        usuario_id: Optional[int] = None,
+    ) -> Optional[Periodo]:
+        """Cerrar un período manualmente."""
+        periodo = await self.obtener_por_id(periodo_id)
+        if not periodo:
+            return None
+
+        if periodo.estado == EstadoPeriodo.CERRADO:
+            raise ValueError("El período ya está cerrado")
+
+        periodo.estado = EstadoPeriodo.CERRADO
+        periodo.fecha_procesamiento = date.today()
+
+        await self.db.flush()
+
+        await registrar_auditoria(
+            self.db,
+            accion="CERRAR_MANUAL",
+            entidad="periodos",
+            entidad_id=periodo.id,
+            usuario_id=usuario_id,
+            detalle={"fecha_procesamiento": str(periodo.fecha_procesamiento)}
+        )
+
+        await self.db.commit()
+        await self.db.refresh(periodo)
+        return periodo
+
+    async def listar(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        anio: Optional[int] = None,
+        estado: Optional[str] = None,
+    ) -> Tuple[List[Periodo], int]:
+        query = select(Periodo)
+        count_query = select(func.count(Periodo.id))
+
+        if anio:
+            query = query.where(Periodo.anio == anio)
+            count_query = count_query.where(Periodo.anio == anio)
+
+        if estado:
+            query = query.where(Periodo.estado == estado)
+            count_query = count_query.where(Periodo.estado == estado)
+
+        total_result = await self.db.execute(count_query)
+        total = total_result.scalar_one()
+
+        query = query.order_by(Periodo.anio.desc(), Periodo.mes.desc(), Periodo.quincena.desc())
+        query = query.offset((page - 1) * page_size).limit(page_size)
+        result = await self.db.execute(query)
+        periodos = result.scalars().all()
+
+        return list(periodos), total
+
     # ==================== ESTADÍSTICAS ====================
 
     async def obtener_estadisticas_periodo(self, periodo_id: int) -> dict:
@@ -343,6 +380,7 @@ class PeriodoService:
         return {
             "periodo_id": periodo_id,
             "periodo_nombre": periodo.nombre,
+            "estado_periodo": str(periodo.estado.value),
             "total_empleados_activos": total_empleados,
             "recibos_generados": generados,
             "recibos_borrador": borradores,

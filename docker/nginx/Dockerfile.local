@@ -1,0 +1,19 @@
+# ============================================================================
+# Dockerfile para el proxy SSL de RED LOCAL (solo entorno de laboratorio offline)
+# Rama: feature/red-local-192-168-99-2  (DevOps - AL-02 / AL-03)
+#
+# Nota: no se usa la imagen nginx:alpine porque no hay acceso a Docker Hub en
+# este entorno y no hay imagen nginx disponible localmente. Este contenedor
+# implementa el equivalente funcional de docker/nginx/nginx-local.conf:
+#   - Puerto 80: HTTP -> redireccion 301 a HTTPS
+#   - Puerto 443: terminación SSL (certificado autofirmado) + proxy inverso
+#     /api/ y /storage/ -> backend:8000
+#     resto           -> frontend:5173 (Vite dev, incl. HMR/websocket)
+# ============================================================================
+FROM python:3.11-slim
+
+WORKDIR /app
+COPY docker/nginx/local-ssl-proxy.py /app/local-ssl-proxy.py
+
+EXPOSE 80 443
+CMD ["python", "/app/local-ssl-proxy.py"]

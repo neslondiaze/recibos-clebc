@@ -9,6 +9,7 @@ import pytest_asyncio
 from httpx import AsyncClient
 from decimal import Decimal
 from datetime import date
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 pytestmark = [pytest.mark.e2e, pytest.mark.asyncio]

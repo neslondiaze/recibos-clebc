@@ -6,8 +6,12 @@ from datetime import date
 from typing import List, Dict, Any, Optional
 from decimal import Decimal
 from pathlib import Path
+from io import BytesIO
 import os
 import sqlite3
+import base64
+
+from app.core.config import settings
 
 # ReportLab (motor principal)
 from reportlab.lib.pagesizes import letter, A4
@@ -606,12 +610,15 @@ class PDFGenerator:
         # Mock objects
         class MockRecibo:
             id = 999
+            empleado_id = 1
+            periodo_id = 1
             fecha_emision = date.today()
             total_asignaciones = Decimal("1500.00")
             total_deducciones = Decimal("300.00")
             neto_a_cobrar = Decimal("1200.00")
             ajuste_centavos = Decimal("0.00")
             hash_contenido = "abc123def456"
+            creado_en = date.today()
 
         class MockEmpleado:
             cedula = "12345678"

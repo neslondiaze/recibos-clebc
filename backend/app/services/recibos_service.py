@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload, joinedload
 
 from app.models.recibo import Recibo, ReciboDetalle, EstadoRecibo
 from app.models.empleado import Empleado
-from app.models.periodo import Periodo
+from app.models.periodo import Periodo, EstadoPeriodo
 from app.models.concepto import Concepto, TipoConcepto
 from app.models.auditoria import AuditoriaLog
 from app.schemas.recibo import ReciboGenerarMasivo, ReciboFiltros
@@ -309,7 +309,9 @@ class ReciboService:
         if not periodo:
             raise ValueError("Período no encontrado")
 
-        # Validación de estado de período removida - ya no se usa estado en períodos
+        # Validar que el período no esté cerrado
+        if periodo.estado == EstadoPeriodo.CERRADO:
+            raise ValueError(f"El período {periodo.nombre} está cerrado y no permite generar recibos")
 
         # Obtener empleados a procesar
         if data.empleado_ids:
